@@ -139,7 +139,7 @@ describe('extractCssImports', () => {
 
     test('reads block comments in linear time when the file does not parse', () => {
       const comments = '/* a */ '.repeat(40);
-      const source = `import(/* x */ './Page');\n${'*/ /* '.repeat(40)}\nconst = ;\n${comments}`;
+      const source = `import(/* x */ './Page');\n${'*/ /* '.repeat(40)}\nconst = ;\n${comments}\nconst list = ['./x.module.css'];`;
       const started = performance.now();
 
       expect(extractCssImports(source, 'Card.ts')).toEqual([]);
@@ -153,6 +153,17 @@ describe('extractCssImports', () => {
           'Card.ts'
         )
       ).toEqual([]);
+    });
+
+    test('accepts a comment between import and the parenthesis', () => {
+      expect(
+        extractCssImports(`import /* lazy */ ('./Card.module.css');`, 'Card.ts')
+      ).toEqual([
+        {
+          dynamicImport: { line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
     });
 
     test('does not mistake a method named import for a dynamic import', () => {

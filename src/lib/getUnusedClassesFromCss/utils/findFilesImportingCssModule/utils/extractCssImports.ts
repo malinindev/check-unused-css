@@ -25,18 +25,26 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
-// Any `import(` that is not a method named `import`, and a quoted CSS path
-// somewhere: files without both can't hold a dynamic CSS import, so they are
-// not parsed.
-const DYNAMIC_IMPORT_HINT_REGEX = /(?<![\w$.])import\s*\(/;
+// Block comments, such as `/* webpackChunkName: "x" */`. A comment body can't
+// contain `*/`, which keeps every pattern built on it linear.
+const BLOCK_COMMENTS = String.raw`(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*`;
+
+// `import` followed by `(`, maybe with comments between, and not a method
+// named `import`.
+const IMPORT_CALL = String.raw`(?<![\w$.])import\s*${BLOCK_COMMENTS}\(`;
+
+// A dynamic import and a quoted CSS path somewhere: files without both can't
+// hold a dynamic CSS import, so they are not parsed.
+const DYNAMIC_IMPORT_HINT_REGEX = new RegExp(IMPORT_CALL);
 const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"`]/;
 
 // The text form of a dynamic CSS import, used only when the file does not
 // parse: a string literal or a template literal without substitutions,
-// optionally after block comments such as `/* webpackChunkName: "x" */`. A
-// comment body can't contain `*/`, which keeps the match linear.
-const DYNAMIC_CSS_IMPORT_REGEX =
-  /(?<![\w$.])import\s*\(\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*(?:(['"])([^'"]+\.(?:css|scss|sass))\1|`([^`$]+\.(?:css|scss|sass))`)\s*[,)]/g;
+// optionally after block comments.
+const DYNAMIC_CSS_IMPORT_REGEX = new RegExp(
+  String.raw`${IMPORT_CALL}\s*${BLOCK_COMMENTS}(?:(['"])([^'"]+\.(?:css|scss|sass))\1|\`([^\`$]+\.(?:css|scss|sass))\`)\s*[,)]`,
+  'g'
+);
 
 const toSite = (content: string, index: number): DynamicImportSite => {
   const before = content.slice(0, index);
