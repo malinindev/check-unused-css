@@ -69,6 +69,28 @@ import second from '../app/Card.module.css';`
     ).toEqual([{ file: 'app/Card.tsx', importName: 'first' }]);
   });
 
+  test('keeps a re-export beside an import of the same module in one file (#114)', async () => {
+    createFile(
+      'index.ts',
+      `import styles from './Card.module.css';
+export { default as cardStyles } from './Card.module.css';
+export * as again from './Card.module.css';`
+    );
+    createFile('Card.module.css', '.card {}');
+
+    const index = await buildCssImportIndex(testDir);
+
+    expect(
+      await findFilesImportingCssModule('Card.module.css', testDir, index)
+    ).toEqual([
+      { file: 'index.ts', importName: 'styles' },
+      {
+        file: 'index.ts',
+        reExport: { exportedName: 'cardStyles', line: 2, column: 10 },
+      },
+    ]);
+  });
+
   test('reads each source file once while analyzing several modules', async () => {
     const modules = ['A', 'B', 'C'];
     for (const name of modules) {
