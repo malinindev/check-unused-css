@@ -15,6 +15,7 @@ import {
   findFilesImportingCssModule,
 } from './getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
 import { extractDynamicClassUsages } from './getUnusedClassesFromCss/utils/findUnusedClasses/utils/extractDynamicClassUsages.js';
+import { findModuleAliasNames } from './getUnusedClassesFromCss/utils/moduleAliases/findModuleAliases.js';
 import { detectModulePassedToFunction } from './getUnusedClassesFromCss/utils/passedToFunction/detectModulePassedToFunction.js';
 import { collectPartialNames } from './getUnusedClassesFromCss/utils/scssImports/index.js';
 
@@ -94,20 +95,25 @@ export const getNonExistentClassesFromCss = async ({
       continue;
     }
 
-    // Skip analysis if dynamic usage is detected
-    if (
-      extractDynamicClassUsages(
+    // Reads through a `const styles = rawStyles as T` alias are reads of the
+    // module (#115).
+    const moduleNames = [
+      importingFileData.importName,
+      ...findModuleAliasNames(
         sourceContent,
-        [importingFileData.importName],
-        ''
-      ).length > 0
-    ) {
+        importingFileData.importName,
+        importingFileData.file
+      ),
+    ];
+
+    // Skip analysis if dynamic usage is detected
+    if (extractDynamicClassUsages(sourceContent, moduleNames, '').length > 0) {
       continue;
     }
 
     const usedClassesWithLocations = extractUsedClassesWithLocations({
       sourceContent,
-      importNames: [importingFileData.importName],
+      importNames: moduleNames,
       filePath: importingFileData.file,
     });
 

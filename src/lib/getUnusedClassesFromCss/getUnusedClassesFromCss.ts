@@ -22,6 +22,7 @@ import {
   type CssImportIndex,
   findFilesImportingCssModule,
 } from './utils/findFilesImportingCssModule/index.js';
+import { findModuleAliasNames } from './utils/moduleAliases/findModuleAliases.js';
 import { detectModulePassedToFunction } from './utils/passedToFunction/detectModulePassedToFunction.js';
 import { rescueUsedAncestors } from './utils/rescueUsedAncestors.js';
 import { collectPartialClasses } from './utils/scssImports/index.js';
@@ -102,11 +103,22 @@ export const getUnusedClassesFromCss = async ({
         file: cssFile,
         status: 'ignoredPassedToFunction',
         sourceFile: importingFileData.file,
-        importName: importingFileData.importName,
+        importName: passedSite.name,
         line: passedSite.line,
         column: passedSite.column,
       };
     }
+
+    // Reads through a `const styles = rawStyles as T` alias are reads of the
+    // module (#115).
+    const moduleNames = [
+      importingFileData.importName,
+      ...findModuleAliasNames(
+        sourceContent,
+        importingFileData.importName,
+        importingFileData.file
+      ),
+    ];
 
     // Static usages (importName.foo / importName['foo']) are collected via a
     // dedicated pass so the long-standing ignore semantics of that path are
@@ -114,7 +126,7 @@ export const getUnusedClassesFromCss = async ({
     // gathered separately for coverage analysis. The Set dedupes overlaps.
     const fileUsedClasses = extractUsedClasses({
       sourceContent,
-      importNames: [importingFileData.importName],
+      importNames: moduleNames,
       filePath: importingFileData.file,
     });
     for (const className of fileUsedClasses) {
@@ -124,7 +136,7 @@ export const getUnusedClassesFromCss = async ({
     allAccesses.push(
       ...extractClassAccesses(
         sourceContent,
-        [importingFileData.importName],
+        moduleNames,
         importingFileData.file
       )
     );
