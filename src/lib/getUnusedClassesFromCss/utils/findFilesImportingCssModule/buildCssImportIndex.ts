@@ -48,7 +48,7 @@ export const buildCssImportIndex = async (
       // same file imports it statically too.
       const indexedKeys = new Set<string>();
 
-      for (const cssImport of extractCssImports(sourceContent)) {
+      for (const cssImport of extractCssImports(sourceContent, sourcePath)) {
         const isDynamic = 'dynamicImport' in cssImport;
         const importer: CssModuleImporter = isDynamic
           ? { file: sourceFile, dynamicImport: cssImport.dynamicImport }

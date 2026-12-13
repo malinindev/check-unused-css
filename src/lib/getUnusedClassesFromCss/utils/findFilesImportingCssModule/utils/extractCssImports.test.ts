@@ -83,6 +83,78 @@ describe('extractCssImports', () => {
       ).toEqual([]);
     });
 
+    test('ignores import() text in a comment or a string', () => {
+      expect(
+        extractCssImports(
+          `// import('./a.module.css');\n/* import('./b.module.css') */\nconst s = "import('./c.module.css')";`,
+          'Card.tsx'
+        )
+      ).toEqual([]);
+    });
+
+    test('ignores the type-only typeof import()', () => {
+      expect(
+        extractCssImports(
+          `type Styles = typeof import('./Card.module.css');`,
+          'Card.ts'
+        )
+      ).toEqual([]);
+    });
+
+    test('accepts a comment after the specifier', () => {
+      expect(
+        extractCssImports(`import('./Card.module.css' /* lazy */);`, 'Card.ts')
+      ).toEqual([
+        {
+          dynamicImport: { line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('keeps a .ts generic arrow parseable (no JSX in .ts)', () => {
+      expect(
+        extractCssImports(
+          `const id = <T,>(x: T) => x;\nconst y = <string>import('./Card.module.css');`,
+          'Card.ts'
+        )
+      ).toEqual([
+        {
+          dynamicImport: { line: 2, column: 19 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('falls back to the text match when the file does not parse', () => {
+      expect(
+        extractCssImports(`import('./Card.module.css');\nconst = ;`, 'Card.ts')
+      ).toEqual([
+        {
+          dynamicImport: { line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('reads block comments in linear time when the file does not parse', () => {
+      const comments = '/* a */ '.repeat(40);
+      const source = `import(/* x */ './Page');\n${'*/ /* '.repeat(40)}\nconst = ;\n${comments}`;
+      const started = performance.now();
+
+      expect(extractCssImports(source, 'Card.ts')).toEqual([]);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
+    test('does not join comments across code when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `import(/* x */ './Page');\nconst list = [/* first */ './b.module.css', 'x'];\nconst = ;`,
+          'Card.ts'
+        )
+      ).toEqual([]);
+    });
+
     test('does not mistake a method named import for a dynamic import', () => {
       expect(extractCssImports(`loader.import('./Card.module.css');`)).toEqual(
         []

@@ -47,6 +47,25 @@ describe('false positives — CSS module loaded with import() (#113)', () => {
     expect(result.exitCode).toBe(0);
   });
 
+  test('DynamicImportNonExistent: a missing class is not reported for a module loaded with import()', () => {
+    const result = run('DynamicImportNonExistent');
+
+    expect(result.stderr).not.toMatch(/non-existent in CSS/);
+    expect(result.stdout).not.toMatch(/ - \.missing\b/);
+    expect(result.stderr).toMatch(/Warning: 1 CSS module\(s\) ignored/);
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('DynamicImport: --no-dynamic turns the ignored module into an error', () => {
+    const result = runCheckUnusedCss({
+      targetPath: 'src/__tests__/falsePositives/DynamicImport',
+      noDynamic: true,
+    });
+
+    expect(result.stderr).toMatch(/Error: 1 CSS module\(s\) ignored/);
+    expect(result.exitCode).toBe(1);
+  });
+
   test('DynamicImport: --remove leaves the module untouched', () => {
     const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scuc-dynamic-import-'));
     tmpDirs.push(tmp);

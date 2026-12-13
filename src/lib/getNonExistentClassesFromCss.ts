@@ -12,6 +12,7 @@ import {
 import { extractUsedClassesWithLocations } from './getUnusedClassesFromCss/utils/extractUsedClasses.js';
 import {
   type CssImportIndex,
+  type CssModuleImporter,
   findFilesImportingCssModule,
 } from './getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
 import { extractDynamicClassUsages } from './getUnusedClassesFromCss/utils/findUnusedClasses/utils/extractDynamicClassUsages.js';
@@ -58,7 +59,8 @@ export const getNonExistentClassesFromCss = async ({
   // If any importer hands the whole module on (to a function, a prop, a
   // variable, or a dynamic `import()`), ignore the module entirely (matching
   // the unused path), not just that one file.
-  const staticImporters: { file: string; importName: string }[] = [];
+  const staticImporters: Extract<CssModuleImporter, { importName: string }>[] =
+    [];
   for (const importingFileData of importingFilesData) {
     const sourceContent = getContentOfFiles({
       files: [importingFileData.file],
