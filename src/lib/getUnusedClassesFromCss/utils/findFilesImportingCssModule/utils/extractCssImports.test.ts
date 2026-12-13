@@ -218,6 +218,23 @@ describe('extractCssImports', () => {
       expect(performance.now() - started).toBeLessThan(1000);
     });
 
+    test.each([
+      [
+        'holding a brace',
+        `export { default /* } */ as cardStyles } from './Card.module.css';`,
+      ],
+      [
+        'before from',
+        `export { default as cardStyles } /* lazy */ from './Card.module.css';`,
+      ],
+    ])('finds a re-export with a comment %s', (_label, source) => {
+      expect(
+        extractCssImports(source, 'index.ts').map((entry) =>
+          'reExport' in entry ? entry.reExport.exportedName : null
+        )
+      ).toEqual(['cardStyles']);
+    });
+
     test('falls back to the text match when the file does not parse', () => {
       expect(
         extractCssImports(

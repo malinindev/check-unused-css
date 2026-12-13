@@ -25,14 +25,14 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
-// `export { ... } from`, `export *` (maybe `export type`), or `export` followed
-// by `/` that may start a comment; and a quoted CSS path somewhere. Files
-// without both can't re-export a CSS module, so they are not parsed. A
-// component with `export const` or a local `export { Card }` does not match.
-// The braces can't hold `{`, so each match stops at the next brace and the
-// scan stays linear.
-const RE_EXPORT_HINT_REGEX =
-  /\bexport\s*(?:type\s+)?(?:[*/]|\{[^{}]*\}\s*from\b)/;
+// `export {` or `export *` (maybe `export type`), or `export` followed by `/`
+// that may start a comment; and a quoted CSS path somewhere. Files without both
+// can't re-export a CSS module, so they are not parsed. A component with
+// `export const` does not match; one with a local `export { Card }` does and
+// is parsed, since text alone can't tell it from a re-export with comments in
+// it. The pattern only looks a few characters past `export`, which keeps the
+// scan linear.
+const RE_EXPORT_HINT_REGEX = /\bexport\s*(?:type\s+)?[*{/]/;
 const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
 
 // The text form of a CSS re-export, used only when the file does not parse:
