@@ -111,6 +111,34 @@ describe('extractCssImports', () => {
       ]);
     });
 
+    test('keeps a value export named type when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `export { type as x } from './Card.module.css';\nconst = ;`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'x', line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('finds a re-export with a comment after export', () => {
+      expect(
+        extractCssImports(
+          `export /* styles */ { default as cardStyles } from './Card.module.css';`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'cardStyles', line: 1, column: 23 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
     test('falls back to the text match when the file does not parse', () => {
       expect(
         extractCssImports(

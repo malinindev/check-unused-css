@@ -25,9 +25,12 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
-// An `export` and a quoted CSS path somewhere: files without both can't
-// re-export a CSS module, so they are not parsed.
-const RE_EXPORT_HINT_REGEX = /\bexport\b/;
+// `export {` or `export *` (maybe `export type`, maybe with block comments
+// between) and a quoted CSS path somewhere: files without both can't re-export
+// a CSS module, so they are not parsed. A component with `export const` does
+// not match.
+const RE_EXPORT_HINT_REGEX =
+  /\bexport\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*(?:type\s+)?[*{]/;
 const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
 
 // The text form of a CSS re-export, used only when the file does not parse:
@@ -49,12 +52,15 @@ const toSite = (
 };
 
 // The exported names of the value specifiers in `{ default as x, type T, y }`:
-// `['x', 'y']`. A `type` specifier exports no value.
+// `['x', 'y']`. A `type` specifier exports no value; `type as x` is the value
+// export named `type`, exported as `x`.
 const valueExportedNames = (specifiers: string): string[] =>
   specifiers
     .split(',')
     .map((specifier) => specifier.trim())
-    .filter((specifier) => specifier !== '' && !/^type\s/.test(specifier))
+    .filter(
+      (specifier) => specifier !== '' && !/^type\s+(?!as\b)/.test(specifier)
+    )
     .map((specifier) => specifier.split(/\s+as\s+/).pop() ?? specifier);
 
 const matchCssReExports = (content: string): IndexedImport[] =>
