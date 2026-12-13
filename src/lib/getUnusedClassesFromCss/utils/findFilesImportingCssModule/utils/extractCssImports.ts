@@ -25,12 +25,14 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
-// `export {` or `export *` (maybe `export type`), or `export` followed by `/`
-// that may start a comment; and a quoted CSS path somewhere. Files without both
-// can't re-export a CSS module, so they are not parsed. A component with
-// `export const` does not match. The pattern only looks a few characters past
-// `export`, which keeps the scan linear.
-const RE_EXPORT_HINT_REGEX = /\bexport\s*(?:type\s+)?[*{/]/;
+// `export { ... } from`, `export *` (maybe `export type`), or `export` followed
+// by `/` that may start a comment; and a quoted CSS path somewhere. Files
+// without both can't re-export a CSS module, so they are not parsed. A
+// component with `export const` or a local `export { Card }` does not match.
+// The braces can't hold `{`, so each match stops at the next brace and the
+// scan stays linear.
+const RE_EXPORT_HINT_REGEX =
+  /\bexport\s*(?:type\s+)?(?:[*/]|\{[^{}]*\}\s*from\b)/;
 const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
 
 // The text form of a CSS re-export, used only when the file does not parse:
@@ -40,15 +42,23 @@ const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
 const CSS_RE_EXPORT_REGEX =
   /\bexport\s*(?!type\b)(?:\*(?:\s+as\s+([\w$]+))?|\{([^{}]*)\})\s*from\s*(['"])([^'"]+\.(?:css|scss|sass))\3/g;
 
-const toSite = (
-  content: string,
-  index: number
-): { line: number; column: number } => {
-  const before = content.slice(0, index);
-  const lineStart = before.lastIndexOf('\n') + 1;
-  return {
-    line: before.split('\n').length,
-    column: index - lineStart + 1,
+// Turns offsets into 1-based line and column. Offsets must not decrease, so
+// each character is read once however many matches there are.
+const siteLocator = (
+  content: string
+): ((index: number) => { line: number; column: number }) => {
+  let line = 1;
+  let lineStart = 0;
+  let scanned = 0;
+  return (index) => {
+    for (let i = scanned; i < index; i++) {
+      if (content.charCodeAt(i) === 10) {
+        line++;
+        lineStart = i + 1;
+      }
+    }
+    scanned = Math.max(scanned, index);
+    return { line, column: index - lineStart + 1 };
   };
 };
 
@@ -62,23 +72,26 @@ const valueExportedNames = (specifiers: string): string[] =>
     .filter(
       (specifier) => specifier !== '' && !/^type\s+(?!as\b)/.test(specifier)
     )
-    .map((specifier) => specifier.split(/\s+as\s+/).pop() ?? specifier)
+    // The exported name is the last word: `default as x`, `x`.
+    .map((specifier) => specifier.split(/\s+/).pop() ?? specifier)
     .map((name) => name.replace(/^(['"])(.*)\1$/, '$2'));
 
-const matchCssReExports = (content: string): IndexedImport[] =>
-  [...content.matchAll(CSS_RE_EXPORT_REGEX)].flatMap((match) => {
+const matchCssReExports = (content: string): IndexedImport[] => {
+  const toSite = siteLocator(content);
+  return [...content.matchAll(CSS_RE_EXPORT_REGEX)].flatMap((match) => {
     const importPath = match[4];
     if (!importPath) {
       return [];
     }
     const exportedNames =
       match[2] === undefined ? [match[1] ?? '*'] : valueExportedNames(match[2]);
-    const site = toSite(content, match.index);
+    const site = toSite(match.index);
     return exportedNames.map((exportedName) => ({
       index: match.index,
       cssImport: { reExport: { exportedName, ...site }, importPath },
     }));
   });
+};
 
 const nameOf = (node: TSESTree.Identifier | TSESTree.StringLiteral): string =>
   node.type === 'Identifier' ? node.name : node.value;

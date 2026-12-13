@@ -198,6 +198,26 @@ describe('extractCssImports', () => {
       ).toEqual([{ importName: 's', importPath: './Card.module.css' }]);
     });
 
+    test('reads many re-exports in linear time when the file does not parse', () => {
+      const source = `${"export * from './a.module.css';\n".repeat(20_000)}const = ;`;
+      const started = performance.now();
+
+      expect(extractCssImports(source, 'index.ts')).toHaveLength(20_000);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
+    test('reads a long comment in a specifier in linear time when the file does not parse', () => {
+      const source = `export { default /*${' '.repeat(50_000)}*/ as cardStyles } from './Card.module.css';\nconst = ;`;
+      const started = performance.now();
+
+      expect(
+        extractCssImports(source, 'index.ts').map((entry) =>
+          'reExport' in entry ? entry.reExport.exportedName : null
+        )
+      ).toEqual(['cardStyles']);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     test('falls back to the text match when the file does not parse', () => {
       expect(
         extractCssImports(
