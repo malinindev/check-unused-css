@@ -8,7 +8,12 @@ export const extractDynamicClassUsages = (
   const dynamicUsages: DynamicClassUsage[] = [];
 
   for (const importName of importNames) {
-    const importRegex = new RegExp(`\\b${importName}\\s*\\[`, 'g');
+    // A name may hold `$` (an alias such as `$s`, #115): escape it, and use a
+    // lookbehind instead of `\b`, which never matches before `$`.
+    const importRegex = new RegExp(
+      `(?<![\\w$])${importName.replaceAll('$', '\\$')}\\s*\\[`,
+      'g'
+    );
     let match: RegExpExecArray | null;
 
     // biome-ignore lint/suspicious/noAssignInExpressions: regex exec pattern requires assignment in loop

@@ -24,4 +24,29 @@ describe('false positives — module object aliased through a type assertion (#1
     );
     expect(result.exitCode).toBe(0);
   });
+
+  test('AliasNameReused: one alias name for two modules is not read as both', () => {
+    const result = run('AliasNameReused');
+
+    expect(result.stderr).not.toMatch(/non-existent in CSS/);
+    expect(result.stdout).not.toMatch(/ - \.(?:title|body)\n/);
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('AliasNonExistent: a missing class read through the alias is reported', () => {
+    const result = run('AliasNonExistent');
+
+    expect(result.stderr).toMatch(
+      /Found 1 classes used in source files but non-existent/
+    );
+    expect(result.stdout).toMatch(/Card\.tsx:7:45 - \.missing\n/);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('AliasDynamicKey: a dynamic key on the alias skips the non-existent check', () => {
+    const result = run('AliasDynamicKey');
+
+    expect(result.stderr).not.toMatch(/non-existent in CSS/);
+    expect(result.stdout).not.toMatch(/ - \.missing\n/);
+  });
 });

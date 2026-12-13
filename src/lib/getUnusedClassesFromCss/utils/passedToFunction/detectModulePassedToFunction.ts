@@ -111,10 +111,10 @@ const isSkippedSubtree = (node: TSESTree.Node): boolean => {
  * Any value reference to `importName` counts, except a property read (`s.foo`,
  * `s["foo"]`, `s[key]`), which the access passes analyze. That covers call and
  * `new` arguments, object property values and shorthands, JSX props, spreads,
- * array elements, assignments, returns, type assertions and re-exports (issue
- * #108). The import itself, `typeof s`, `void s`, declared names that only
- * shadow it (`function C({ s })`) and type-only uses (`keyof typeof s`,
- * `export type { s }`) do not count.
+ * array elements, assignments (but not a const alias, below), returns, type
+ * assertions and re-exports (issue #108). The import itself, `typeof s`,
+ * `void s`, declared names that only shadow it (`function C({ s })`) and
+ * type-only uses (`keyof typeof s`, `export type { s }`) do not count.
  *
  * A `const y = s as T` alias is followed instead (#115): the declaration is
  * not a hand-off, and any hand-off of `y` counts as one of `s`.

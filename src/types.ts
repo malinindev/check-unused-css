@@ -33,7 +33,7 @@ export type ModuleIgnoredResult = {
   status: 'ignoredPassedToFunction';
   /** The importing source file that handed the whole module on. */
   sourceFile: string;
-  /** The import binding that was passed (e.g. `s`). */
+  /** The name that was passed: the import (e.g. `s`) or a const alias of it. */
   importName: string;
   line: number;
   column: number;

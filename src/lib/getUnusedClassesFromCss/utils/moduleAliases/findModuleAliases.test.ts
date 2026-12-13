@@ -19,7 +19,6 @@ describe('findModuleAliasNames (#115)', () => {
       'nested wrappers',
       'const y = ((s as unknown) as Record<string, string>)!;',
     ],
-    ['a const inside a function', 'function C() { const y = s as T; }'],
   ])('%s is an alias', (_label, body) => {
     expect(aliases(body)).toEqual(['y']);
   });
@@ -46,5 +45,31 @@ describe('findModuleAliasNames (#115)', () => {
     ['another value', 'const y = other as T;'],
   ])('%s is not an alias', (_label, body) => {
     expect(aliases(body)).toEqual([]);
+  });
+
+  test.each([
+    ['a const inside a function', 'function C() { const y = s as T; }'],
+    ['a const inside a block', '{ const y = s as T; }'],
+  ])('%s is not an alias: only top-level aliases are followed', (_label, body) => {
+    expect(aliases(body)).toEqual([]);
+  });
+
+  test.each([
+    ['another const', 'function C() { const y = 1; }'],
+    ['a parameter', 'const f = (y) => y.join();'],
+    ['a destructured parameter', 'function C({ y }) {}'],
+    ['a destructuring target', 'const { a: [y] } = other;'],
+    ['a catch binding', 'try {} catch (y) {}'],
+    ['a function name', 'function y() {}'],
+    ['a class name', 'class y {}'],
+    ['an import', "import y from './other';"],
+  ])('a name declared again as %s is not an alias', (_label, other) => {
+    expect(aliases(`const y = s as T;\n${other}`)).toEqual([]);
+  });
+
+  test('a chain through a reused name stops there', () => {
+    expect(
+      aliases('const a = s!;\nconst b = a;\nfunction f(b) {}\nconst c = b;')
+    ).toEqual(['a']);
   });
 });

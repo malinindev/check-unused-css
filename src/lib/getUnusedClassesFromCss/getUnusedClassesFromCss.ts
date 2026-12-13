@@ -90,7 +90,7 @@ export const getUnusedClassesFromCss = async ({
       continue;
     }
 
-    // The whole module handed on (to a function, a prop, a variable) → we
+    // The whole module handed on (to a function, a prop, a `let`) → we
     // can't tell which classes it uses, so ignore the module (one hand-off in
     // any file is enough).
     const passedSite = detectModulePassedToFunction(

@@ -57,7 +57,7 @@ export const getNonExistentClassesFromCss = async ({
   ]);
 
   // If any importer hands the whole module on (to a function, a prop, a
-  // variable), ignore the module entirely (matching the unused path), not just
+  // `let` or exported variable), ignore the module entirely (matching the unused path), not just
   // that one file.
   for (const importingFileData of importingFilesData) {
     const sourceContent = getContentOfFiles({
