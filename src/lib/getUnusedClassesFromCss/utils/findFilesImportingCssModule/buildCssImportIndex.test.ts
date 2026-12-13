@@ -69,6 +69,40 @@ import second from '../app/Card.module.css';`
     ).toEqual([{ file: 'app/Card.tsx', importName: 'first' }]);
   });
 
+  test('lists a dynamic import() with its call site (#113)', async () => {
+    createFile(
+      'Promo.tsx',
+      `export const load = () =>
+  import('./Card.module.css');`
+    );
+    createFile('Card.module.css', '.card {}');
+
+    const index = await buildCssImportIndex(testDir);
+
+    expect(
+      await findFilesImportingCssModule('Card.module.css', testDir, index)
+    ).toEqual([{ file: 'Promo.tsx', dynamicImport: { line: 2, column: 3 } }]);
+  });
+
+  test('keeps a dynamic import() beside a static import of the same module (#113)', async () => {
+    createFile(
+      'Card.tsx',
+      `import styles from './Card.module.css';
+const lazy = import('./Card.module.css');
+const again = import('./Card.module.css');`
+    );
+    createFile('Card.module.css', '.card {}');
+
+    const index = await buildCssImportIndex(testDir);
+
+    expect(
+      await findFilesImportingCssModule('Card.module.css', testDir, index)
+    ).toEqual([
+      { file: 'Card.tsx', importName: 'styles' },
+      { file: 'Card.tsx', dynamicImport: { line: 2, column: 14 } },
+    ]);
+  });
+
   test('reads each source file once while analyzing several modules', async () => {
     const modules = ['A', 'B', 'C'];
     for (const name of modules) {

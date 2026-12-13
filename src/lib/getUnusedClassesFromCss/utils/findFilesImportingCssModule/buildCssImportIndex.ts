@@ -1,10 +1,19 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { glob } from 'glob';
-import { extractCssImports } from './utils/extractCssImports.js';
+import {
+  type DynamicImportSite,
+  extractCssImports,
+} from './utils/extractCssImports.js';
 import { resolveImportCandidates } from './utils/resolveImportCandidates.js';
 
-export type CssModuleImporter = { file: string; importName: string };
+/**
+ * A source file that imports a CSS module: by name (`import s from '...'`),
+ * or with a dynamic `import('...')` whose result the tool can't follow.
+ */
+export type CssModuleImporter =
+  | { file: string; importName: string }
+  | { file: string; dynamicImport: DynamicImportSite };
 
 /** Normalized CSS module path → the source files that import it. */
 export type CssImportIndex = Map<string, CssModuleImporter[]>;
@@ -34,14 +43,19 @@ export const buildCssImportIndex = async (
       const sourceContent = fs.readFileSync(sourcePath, 'utf-8');
       const sourceDir = path.dirname(sourcePath);
       // A file importing the same module twice is listed once, under the
-      // first import that resolves to it.
-      const indexedPaths = new Set<string>();
+      // first import that resolves to it. A dynamic `import()` of it is
+      // listed besides, also once, so the module is still ignored when the
+      // same file imports it statically too.
+      const indexedKeys = new Set<string>();
 
-      for (const { importName, importPath } of extractCssImports(
-        sourceContent
-      )) {
+      for (const cssImport of extractCssImports(sourceContent)) {
+        const isDynamic = 'dynamicImport' in cssImport;
+        const importer: CssModuleImporter = isDynamic
+          ? { file: sourceFile, dynamicImport: cssImport.dynamicImport }
+          : { file: sourceFile, importName: cssImport.importName };
+
         const candidates = resolveImportCandidates({
-          importPath,
+          importPath: cssImport.importPath,
           sourceDir,
           projectRoot,
           srcDir,
@@ -49,16 +63,17 @@ export const buildCssImportIndex = async (
         });
 
         for (const cssPath of candidates) {
-          if (indexedPaths.has(cssPath)) {
+          const key = `${isDynamic ? 'dynamic' : 'static'}:${cssPath}`;
+          if (indexedKeys.has(key)) {
             continue;
           }
-          indexedPaths.add(cssPath);
+          indexedKeys.add(key);
 
           const importers = index.get(cssPath);
           if (importers) {
-            importers.push({ file: sourceFile, importName });
+            importers.push(importer);
           } else {
-            index.set(cssPath, [{ file: sourceFile, importName }]);
+            index.set(cssPath, [importer]);
           }
         }
       }
