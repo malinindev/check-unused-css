@@ -39,12 +39,23 @@ const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"`]/;
 const DYNAMIC_CSS_IMPORT_REGEX =
   /(?<![\w$.])import\s*\(\s*(?:(['"])([^'"]+\.(?:css|scss|sass))\1|`([^`$]+\.(?:css|scss|sass))`)\s*[,)]/g;
 
-const toSite = (content: string, index: number): DynamicImportSite => {
-  const before = content.slice(0, index);
-  const lineStart = before.lastIndexOf('\n') + 1;
-  return {
-    line: before.split('\n').length,
-    column: index - lineStart + 1,
+// Turns offsets into 1-based line and column. Offsets must not decrease, so
+// each character is read once however many matches there are.
+const siteLocator = (
+  content: string
+): ((index: number) => DynamicImportSite) => {
+  let line = 1;
+  let lineStart = 0;
+  let scanned = 0;
+  return (index) => {
+    for (let i = scanned; i < index; i++) {
+      if (content.charCodeAt(i) === 10) {
+        line++;
+        lineStart = i + 1;
+      }
+    }
+    scanned = Math.max(scanned, index);
+    return { line, column: index - lineStart + 1 };
   };
 };
 
@@ -58,8 +69,9 @@ const staticSpecifier = (source: TSESTree.Expression): string | null => {
   return null;
 };
 
-const matchDynamicCssImports = (content: string): IndexedImport[] =>
-  [...content.matchAll(DYNAMIC_CSS_IMPORT_REGEX)].flatMap((match) => {
+const matchDynamicCssImports = (content: string): IndexedImport[] => {
+  const toSite = siteLocator(content);
+  return [...content.matchAll(DYNAMIC_CSS_IMPORT_REGEX)].flatMap((match) => {
     const importPath = match[2] ?? match[3];
     if (!importPath) {
       return [];
@@ -68,12 +80,13 @@ const matchDynamicCssImports = (content: string): IndexedImport[] =>
       {
         index: match.index,
         cssImport: {
-          dynamicImport: toSite(content, match.index),
+          dynamicImport: toSite(match.index),
           importPath,
         },
       },
     ];
   });
+};
 
 /**
  * `import('./x.module.css')` calls found in the syntax tree, so text in

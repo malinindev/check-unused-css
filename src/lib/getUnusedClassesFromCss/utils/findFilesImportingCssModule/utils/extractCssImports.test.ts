@@ -188,6 +188,14 @@ describe('extractCssImports', () => {
       expect(performance.now() - started).toBeLessThan(1000);
     });
 
+    test('reads many dynamic imports in linear time when the file does not parse', () => {
+      const source = `${"import('./a.module.css');\n".repeat(20_000)}const = ;`;
+      const started = performance.now();
+
+      expect(extractCssImports(source, 'Card.ts')).toHaveLength(20_000);
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     test('does not mistake a method named import for a dynamic import', () => {
       expect(extractCssImports(`loader.import('./Card.module.css');`)).toEqual(
         []
