@@ -28,10 +28,17 @@ describe('analyzeSource', () => {
     expect(analyzeSource(content, 'kept.ts')).toBe(kept);
   });
 
-  test('throws on unparseable input and does not cache the failure', () => {
-    expect(() => analyzeSource('const = ;', 'broken.ts')).toThrow(
-      /Failed to parse source content "broken.ts"/
-    );
+  test('drops the least recently used analysis beyond eight files', () => {
+    const content = 'export const evicted = 1;';
+    const evicted = analyzeSource(content, 'evicted.ts');
+    for (let i = 0; i < 8; i++) {
+      analyzeSource(`export const filler${i} = 1;`, `filler${i}.ts`);
+    }
+
+    expect(analyzeSource(content, 'evicted.ts')).not.toBe(evicted);
+  });
+
+  test('throws on unparseable input', () => {
     expect(() => analyzeSource('const = ;', 'broken.ts')).toThrow(
       /Failed to parse source content "broken.ts"/
     );

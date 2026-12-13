@@ -7,7 +7,9 @@ export type SourceAnalysis = {
   scopeManager: ScopeManager;
 };
 
-// Enough for the importers of one module, whose passes run one after another.
+// The passes over one importing file run back to back, and a module usually
+// has only a few importers. With more than this many, the non-existent-class
+// check reaches each file again after it was dropped and parses it again.
 const CACHE_SIZE = 8;
 const cache = new Map<string, SourceAnalysis>();
 
@@ -16,8 +18,9 @@ const cache = new Map<string, SourceAnalysis>();
  * need to tell the module import from a local of the same name (#116).
  *
  * Each pass over an importing file asks for the same tree, so the last few
- * results are kept (least recently used dropped first): the file is parsed
- * and analyzed once, not once per pass. Callers only read the tree.
+ * results are kept (least recently used dropped first): passes that run back
+ * to back share one parse and analysis instead of making one each. Callers
+ * only read the tree.
  *
  * Throws on unparseable input (see `contentToAst`); a failure is not cached.
  */

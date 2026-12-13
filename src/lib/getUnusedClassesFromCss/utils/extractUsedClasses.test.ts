@@ -3,15 +3,7 @@ import {
   extractUsedClasses,
   extractUsedClassesWithLocations,
 } from './extractUsedClasses.js';
-
-// Every `s` below except the last is a local binding, not the import (#116).
-const SHADOWED = `import s from './x.module.css';
-const join = (s) => s.join(' ');
-function f({ s }) { return s.fromDestructured; }
-try {} catch (s) { s.message; }
-{ const s = []; s.fromBlock; s['fromBlockBracket']; s[key]; fn(s); }
-class K { m(s) { return s.fromMethod; } }
-const real = () => s.inClosure;`;
+import { SHADOWED } from '../../../__tests__/shadowedImportSource.js';
 
 describe('extractUsedClasses', () => {
   test('extracts classes used with dot notation', () => {

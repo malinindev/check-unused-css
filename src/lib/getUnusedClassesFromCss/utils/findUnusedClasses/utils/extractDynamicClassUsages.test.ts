@@ -1,14 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { extractDynamicClassUsages } from './extractDynamicClassUsages.js';
-
-// Every `s` below except the last is a local binding, not the import (#116).
-const SHADOWED = `import s from './x.module.css';
-const join = (s) => s.join(' ');
-function f({ s }) { return s.fromDestructured; }
-try {} catch (s) { s.message; }
-{ const s = []; s.fromBlock; s['fromBlockBracket']; s[key]; fn(s); }
-class K { m(s) { return s.fromMethod; } }
-const real = () => s.inClosure;`;
+import { SHADOWED } from '../../../../../__tests__/shadowedImportSource.js';
 
 describe('extractDynamicClassUsages', () => {
   const importNames = ['styles', 'classes'];
@@ -340,6 +332,34 @@ describe('extractDynamicClassUsages', () => {
       expect(result).toEqual([
         { className: 's[key]', file: 'test.tsx', line: 2, column: 20 },
       ]);
+    });
+
+    test.each([
+      ['null', 's[null]'],
+      ['boolean', 's[true]'],
+      ['regex', 's[/x/]'],
+    ])('treats a %s key as dynamic, like a variable', (_label, access) => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\nconst c = ${access};`,
+          ['s'],
+          'test.tsx'
+        ).map((usage) => usage.className)
+      ).toEqual([access]);
+    });
+
+    test.each([
+      ['string', `s['foo']`],
+      ['number', 's[0]'],
+      ['template without substitutions', 's[`foo`]'],
+    ])('treats a %s key as static', (_label, access) => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\nconst c = ${access};`,
+          ['s'],
+          'test.tsx'
+        )
+      ).toEqual([]);
     });
 
     test('ignores a dynamic key inside a comment or a string', () => {
