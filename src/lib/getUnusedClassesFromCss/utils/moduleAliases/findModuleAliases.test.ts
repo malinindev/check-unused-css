@@ -63,8 +63,24 @@ describe('findModuleAliasNames (#115)', () => {
     ['a function name', 'function y() {}'],
     ['a class name', 'class y {}'],
     ['an import', "import y from './other';"],
+    ['a rest parameter', 'function f(...y) {}'],
+    ['a parameter with a default', 'function f(y = 1) {}'],
+    ['a parameter property', 'class A { constructor(private y: X) {} }'],
+    ['a function expression name', 'const f = function y() {};'],
+    ['a class expression name', 'const K = class y {};'],
+    ['an enum', 'enum y { A }'],
+    ['a namespace', 'namespace y { export const a = 1; }'],
+    ['an import-equals name', "import y = require('./other');"],
   ])('a name declared again as %s is not an alias', (_label, other) => {
     expect(aliases(`const y = s as T;\n${other}`)).toEqual([]);
+  });
+
+  test('follows a chain written in reverse order', () => {
+    expect(aliases('const c = b;\nconst b = a as T;\nconst a = s!;')).toEqual([
+      'c',
+      'b',
+      'a',
+    ]);
   });
 
   test('a chain through a reused name stops there', () => {

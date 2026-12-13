@@ -49,4 +49,13 @@ describe('false positives — module object aliased through a type assertion (#1
     expect(result.stderr).not.toMatch(/non-existent in CSS/);
     expect(result.stdout).not.toMatch(/ - \.missing\n/);
   });
+
+  test('AliasNameAsParameter: an alias whose name a parameter reuses is not followed', () => {
+    const result = run('AliasNameAsParameter');
+
+    expect(result.stderr).not.toMatch(/non-existent in CSS/);
+    expect(result.stdout).not.toMatch(/ - \.join\b/);
+    expect(result.stderr).toMatch(/Warning: 1 CSS module\(s\) ignored/);
+    expect(result.exitCode).toBe(0);
+  });
 });
