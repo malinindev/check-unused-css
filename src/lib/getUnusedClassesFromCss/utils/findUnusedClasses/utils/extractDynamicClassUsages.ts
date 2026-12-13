@@ -1,81 +1,57 @@
+import type { TSESTree } from '@typescript-eslint/typescript-estree';
+import type { Node } from 'estree';
+import { walk } from 'estree-walker';
 import type { DynamicClassUsage } from '../../../../../types.js';
+import { analyzeSource } from './analyzeSource.js';
+import { findModuleReferences } from './findModuleReferences.js';
 
+// A key that names one class as written: `s['foo']`, `s[0]`, s[`foo`].
+const isStaticKey = (key: TSESTree.Node): boolean =>
+  key.type === 'Literal' ||
+  (key.type === 'TemplateLiteral' && key.expressions.length === 0);
+
+/**
+ * Every `importName[expr]` whose key is computed at runtime (a variable, a
+ * call, a template with substitutions, an operator), reported as
+ * `importName[expr]` at the import identifier, 1-based.
+ *
+ * Only reads of the import binding count, not a local that shadows its name
+ * (#116), and text in comments or strings is never a read. Throws on
+ * unparseable input, like the other AST passes.
+ */
 export const extractDynamicClassUsages = (
   sourceContent: string,
   importNames: string[],
   filePath: string
 ): DynamicClassUsage[] => {
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
+  const references = findModuleReferences(analysis, importNames);
   const dynamicUsages: DynamicClassUsage[] = [];
 
-  for (const importName of importNames) {
-    const importRegex = new RegExp(`\\b${importName}\\s*\\[`, 'g');
-    let match: RegExpExecArray | null;
-
-    // biome-ignore lint/suspicious/noAssignInExpressions: regex exec pattern requires assignment in loop
-    while ((match = importRegex.exec(sourceContent)) !== null) {
-      const startIndex = match.index + match[0].length - 1;
-      let bracketCount = 1;
-      let endIndex = startIndex + 1;
-
-      // Find matching closing bracket
-      while (endIndex < sourceContent.length && bracketCount > 0) {
-        if (sourceContent[endIndex] === '[') {
-          bracketCount++;
-        } else if (sourceContent[endIndex] === ']') {
-          bracketCount--;
-        }
-        endIndex++;
+  walk(ast as Node, {
+    enter(node: Node): void {
+      const member = node as unknown as TSESTree.Node;
+      if (
+        member.type !== 'MemberExpression' ||
+        !member.computed ||
+        member.object.type !== 'Identifier' ||
+        !references.has(member.object) ||
+        isStaticKey(member.property)
+      ) {
+        return;
       }
 
-      if (bracketCount === 0) {
-        const expression = sourceContent
-          .slice(startIndex + 1, endIndex - 1)
-          .trim();
-
-        if (!expression) {
-          continue;
-        }
-
-        // Skip simple string literals without variables: "className", 'className'
-        if (/^['"][^'"]*['"]$/.test(expression)) {
-          continue;
-        }
-
-        // Check for dynamic patterns
-        const dynamicPatterns = [
-          // Template strings with variables: `class${var}`
-          /`[^`]*\$\{[^}]+\}[^`]*`/,
-          // Variables without quotes: variable, obj.prop
-          /^[a-zA-Z_$][a-zA-Z0-9_$]*(\.[a-zA-Z_$][a-zA-Z0-9_$]*)*$/,
-          // Array access: arr[0], obj[key]
-          /\[[^\]]+\]/,
-          // Function calls: getClassName(), obj.method()
-          /[a-zA-Z_$][a-zA-Z0-9_$.]*\([^)]*\)/,
-          // Logical operators: ||, &&, ??
-          /\|\||&&|\?\?/,
-          // Ternary operator: condition ? a : b
-          /\?[^:]*:/,
-          // Mathematical operations: +, -, *, /
-          /[+\-*/]/,
-        ];
-
-        if (dynamicPatterns.some((pattern) => pattern.test(expression))) {
-          // Calculate line and column
-          const beforeMatch = sourceContent.slice(0, match.index);
-          const lineNumber = beforeMatch.split('\n').length;
-          const lastLineStart = beforeMatch.lastIndexOf('\n') + 1;
-          const columnNumber = match.index - lastLineStart + 1;
-
-          dynamicUsages.push({
-            className: `${importName}[${expression}]`,
-            file: filePath,
-            line: lineNumber,
-            column: columnNumber,
-          });
-        }
-      }
-    }
-  }
+      const [start, end] = member.property.range;
+      const { line, column } = member.object.loc.start;
+      dynamicUsages.push({
+        className: `${member.object.name}[${sourceContent.slice(start, end).trim()}]`,
+        file: filePath,
+        line,
+        column: column + 1,
+      });
+    },
+  });
 
   return dynamicUsages;
 };

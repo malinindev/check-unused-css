@@ -1,8 +1,8 @@
-import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { Node } from 'estree';
 import { walk } from 'estree-walker';
 import { parseIgnoreComments } from '../../../utils/parseIgnoreComments.js';
-import { contentToAst } from './findUnusedClasses/utils/contentToAst.js';
+import { analyzeSource } from './findUnusedClasses/utils/analyzeSource.js';
+import { findModuleReferences } from './findUnusedClasses/utils/findModuleReferences.js';
 
 type ExtractUsedClassesParams = {
   sourceContent: string;
@@ -18,7 +18,7 @@ export type UsedClassInfo = {
 
 const isMemberExpressionWithClassName = (
   node: Node,
-  importNames: string[]
+  references: ReadonlySet<unknown>
 ): node is Node & {
   type: 'MemberExpression';
   property: { name: string; loc: NonNullable<Node['loc']> };
@@ -26,8 +26,7 @@ const isMemberExpressionWithClassName = (
   return (
     node.type === 'MemberExpression' &&
     !node.computed &&
-    node.object.type === 'Identifier' &&
-    importNames.includes(node.object.name) &&
+    references.has(node.object) &&
     node.property.type === 'Identifier' &&
     !!node.property.loc
   );
@@ -35,7 +34,7 @@ const isMemberExpressionWithClassName = (
 
 const isMemberExpressionWithBracketNotation = (
   node: Node,
-  importNames: string[]
+  references: ReadonlySet<unknown>
 ): node is Node & {
   type: 'MemberExpression';
   property: {
@@ -46,8 +45,7 @@ const isMemberExpressionWithBracketNotation = (
   return (
     node.type === 'MemberExpression' &&
     node.computed &&
-    node.object.type === 'Identifier' &&
-    importNames.includes(node.object.name) &&
+    references.has(node.object) &&
     node.property.type === 'Literal' &&
     typeof node.property.value === 'string' &&
     !!node.property.loc
@@ -59,14 +57,16 @@ export const extractUsedClasses = ({
   importNames,
   filePath,
 }: ExtractUsedClassesParams): string[] => {
-  const ast: TSESTree.Program = contentToAst(sourceContent, filePath);
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
+  const references = findModuleReferences(analysis, importNames);
   const usedClasses = new Set<string>();
 
   walk(ast as Node, {
     enter(node: Node): void {
-      if (isMemberExpressionWithClassName(node, importNames)) {
+      if (isMemberExpressionWithClassName(node, references)) {
         usedClasses.add(node.property.name);
-      } else if (isMemberExpressionWithBracketNotation(node, importNames)) {
+      } else if (isMemberExpressionWithBracketNotation(node, references)) {
         usedClasses.add(node.property.value);
       }
     },
@@ -82,12 +82,14 @@ export const extractUsedClassesWithLocations = ({
 }: ExtractUsedClassesParams): UsedClassInfo[] => {
   const { ignoredLines } = parseIgnoreComments(sourceContent);
 
-  const ast: TSESTree.Program = contentToAst(sourceContent, filePath);
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
+  const references = findModuleReferences(analysis, importNames);
   const usedClasses: UsedClassInfo[] = [];
 
   walk(ast as Node, {
     enter(node: Node): void {
-      if (isMemberExpressionWithClassName(node, importNames)) {
+      if (isMemberExpressionWithClassName(node, references)) {
         const lineNumber = node.property.loc.start.line;
 
         if (!ignoredLines.has(lineNumber)) {
@@ -97,7 +99,7 @@ export const extractUsedClassesWithLocations = ({
             column: node.property.loc.start.column + 1, // AST columns are 0-based, but editors show 1-based
           });
         }
-      } else if (isMemberExpressionWithBracketNotation(node, importNames)) {
+      } else if (isMemberExpressionWithBracketNotation(node, references)) {
         const lineNumber = node.property.loc.start.line;
 
         if (!ignoredLines.has(lineNumber)) {

@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { extractDynamicClassUsages } from './extractDynamicClassUsages.js';
 
+// Every `s` below except the last is a local binding, not the import (#116).
+const SHADOWED = `import s from './x.module.css';
+const join = (s) => s.join(' ');
+function f({ s }) { return s.fromDestructured; }
+try {} catch (s) { s.message; }
+{ const s = []; s.fromBlock; s['fromBlockBracket']; s[key]; fn(s); }
+class K { m(s) { return s.fromMethod; } }
+const real = () => s.inClosure;`;
+
 describe('extractDynamicClassUsages', () => {
   const importNames = ['styles', 'classes'];
 
@@ -292,7 +301,7 @@ describe('extractDynamicClassUsages', () => {
     test('handles complex real-world examples', () => {
       const realWorldExamples = [
         // React component with conditional classes
-        'className={styles[isActive ? "active" : "inactive"]}',
+        'const el = <div className={styles[isActive ? "active" : "inactive"]} />;',
         // CSS Modules with computed names
         // biome-ignore lint/suspicious/noTemplateCurlyInString: for test
         'const cls = styles[`${prefix}${variant}${size}`];',
@@ -312,6 +321,35 @@ describe('extractDynamicClassUsages', () => {
         );
         expect(result.length).toBeGreaterThan(0);
       }
+    });
+  });
+
+  describe('matches the import binding, not the name (#116)', () => {
+    test('ignores a dynamic key on a local that shadows the import', () => {
+      expect(extractDynamicClassUsages(SHADOWED, ['s'], 'test.tsx')).toEqual(
+        []
+      );
+    });
+
+    test('still detects a dynamic key on the import inside a closure', () => {
+      const result = extractDynamicClassUsages(
+        `import s from './x.module.css';\nconst f = (key) => s[key];`,
+        ['s'],
+        'test.tsx'
+      );
+      expect(result).toEqual([
+        { className: 's[key]', file: 'test.tsx', line: 2, column: 20 },
+      ]);
+    });
+
+    test('ignores a dynamic key inside a comment or a string', () => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\n// s[key]\nconst t = 's[key]';`,
+          ['s'],
+          'test.tsx'
+        )
+      ).toEqual([]);
     });
   });
 });

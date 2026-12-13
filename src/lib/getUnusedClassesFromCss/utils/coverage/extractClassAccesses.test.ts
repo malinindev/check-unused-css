@@ -1,6 +1,15 @@
 import { describe, expect, test } from 'bun:test';
 import { extractClassAccesses } from './extractClassAccesses.js';
 
+// Every `s` below except the last is a local binding, not the import (#116).
+const SHADOWED = `import s from './x.module.css';
+const join = (s) => s.join(' ');
+function f({ s }) { return s.fromDestructured; }
+try {} catch (s) { s.message; }
+{ const s = []; s.fromBlock; s['fromBlockBracket']; s[key]; fn(s); }
+class K { m(s) { return s.fromMethod; } }
+const real = () => s.inClosure;`;
+
 describe('extractClassAccesses', () => {
   test('dot access styles.foo -> literals [foo]', () => {
     const result = extractClassAccesses('const c = styles.foo;', ['styles']);
@@ -86,5 +95,11 @@ describe('extractClassAccesses', () => {
     expect(() =>
       extractClassAccesses('const c = styles[<<<;', ['styles'])
     ).toThrow(/Failed to parse source content/);
+  });
+
+  test('ignores accesses on a local that shadows the import (#116)', () => {
+    expect(
+      extractClassAccesses(SHADOWED, ['s']).map((access) => access.display)
+    ).toEqual(['s[inClosure]']);
   });
 });
