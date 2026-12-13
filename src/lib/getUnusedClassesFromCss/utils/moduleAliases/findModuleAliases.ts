@@ -65,7 +65,8 @@ const addPatternNames = (
 };
 
 // How many times each value name is declared anywhere in the file: variables,
-// parameters, catch bindings, functions, classes, imports, enums, namespaces.
+// parameters, catch bindings, functions, classes, imports, enums and their
+// members, namespaces.
 const countDeclaredNames = (ast: TSESTree.Program): Map<string, number> => {
   const counts = new Map<string, number>();
   const add = (name: string): void => {
@@ -111,11 +112,24 @@ const countDeclaredNames = (ast: TSESTree.Program): Map<string, number> => {
         case 'TSEnumDeclaration':
           add(current.id.name);
           return;
-        case 'TSModuleDeclaration':
+        case 'TSEnumMember':
+          // A member name is in scope in the enum's later initializers.
           if (current.id.type === 'Identifier') {
             add(current.id.name);
           }
           return;
+        case 'TSModuleDeclaration': {
+          // `namespace y.z {}` declares `y`; `declare module 'x'` declares
+          // nothing.
+          let id: TSESTree.Node = current.id;
+          while (id.type === 'TSQualifiedName') {
+            id = id.left;
+          }
+          if (id.type === 'Identifier') {
+            add(id.name);
+          }
+          return;
+        }
         default:
           return;
       }

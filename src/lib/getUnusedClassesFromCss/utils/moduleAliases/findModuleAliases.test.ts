@@ -71,6 +71,11 @@ describe('findModuleAliasNames (#115)', () => {
     ['an enum', 'enum y { A }'],
     ['a namespace', 'namespace y { export const a = 1; }'],
     ['an import-equals name', "import y = require('./other');"],
+    ['an enum member', 'enum E { y = 1, z = y + 1 }'],
+    [
+      'the first name of a dotted namespace',
+      'namespace y.z { export const k = 1; }',
+    ],
   ])('a name declared again as %s is not an alias', (_label, other) => {
     expect(aliases(`const y = s as T;\n${other}`)).toEqual([]);
   });
