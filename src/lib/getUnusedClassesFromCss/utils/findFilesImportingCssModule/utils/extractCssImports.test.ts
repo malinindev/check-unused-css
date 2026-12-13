@@ -139,6 +139,65 @@ describe('extractCssImports', () => {
       ]);
     });
 
+    test('finds a re-export with a line comment after export', () => {
+      expect(
+        extractCssImports(
+          `export // barrel\n{ default as cardStyles } from './Card.module.css';`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'cardStyles', line: 2, column: 3 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('falls back on export{ without a space when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `export{ default as cardStyles } from './Card.module.css';\nconst = ;`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'cardStyles', line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('reads many unclosed export { in linear time when the file does not parse', () => {
+      const source = `${'export { '.repeat(20_000)}\nconst = ;\nconst s = './x.module.css';`;
+      const started = performance.now();
+
+      extractCssImports(source, 'index.ts');
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
+    test('drops the quotes of a string export name when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `export { default as 'card-styles' } from './Card.module.css';\nconst = ;`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'card-styles', line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test('does not count a local export next to a CSS import', () => {
+      expect(
+        extractCssImports(
+          `import s from './Card.module.css';\nexport { s };`,
+          'index.ts'
+        )
+      ).toEqual([{ importName: 's', importPath: './Card.module.css' }]);
+    });
+
     test('falls back to the text match when the file does not parse', () => {
       expect(
         extractCssImports(

@@ -25,19 +25,20 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
-// `export {` or `export *` (maybe `export type`, maybe with block comments
-// between) and a quoted CSS path somewhere: files without both can't re-export
-// a CSS module, so they are not parsed. A component with `export const` does
-// not match.
-const RE_EXPORT_HINT_REGEX =
-  /\bexport\s*(?:\/\*[^*]*\*+(?:[^/*][^*]*\*+)*\/\s*)*(?:type\s+)?[*{]/;
+// `export {` or `export *` (maybe `export type`), or `export` followed by `/`
+// that may start a comment; and a quoted CSS path somewhere. Files without both
+// can't re-export a CSS module, so they are not parsed. A component with
+// `export const` does not match. The pattern only looks a few characters past
+// `export`, which keeps the scan linear.
+const RE_EXPORT_HINT_REGEX = /\bexport\s*(?:type\s+)?[*{/]/;
 const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
 
 // The text form of a CSS re-export, used only when the file does not parse:
 // `export * from`, `export * as x from` or `export { ... } from`, not
-// `export type`.
+// `export type`. The braces can't hold `{`, so each match stops at the next
+// brace and the scan stays linear.
 const CSS_RE_EXPORT_REGEX =
-  /\bexport\s+(?!type\b)(?:\*(?:\s+as\s+([\w$]+))?|\{([^}]*)\})\s*from\s*(['"])([^'"]+\.(?:css|scss|sass))\3/g;
+  /\bexport\s*(?!type\b)(?:\*(?:\s+as\s+([\w$]+))?|\{([^{}]*)\})\s*from\s*(['"])([^'"]+\.(?:css|scss|sass))\3/g;
 
 const toSite = (
   content: string,
@@ -61,7 +62,8 @@ const valueExportedNames = (specifiers: string): string[] =>
     .filter(
       (specifier) => specifier !== '' && !/^type\s+(?!as\b)/.test(specifier)
     )
-    .map((specifier) => specifier.split(/\s+as\s+/).pop() ?? specifier);
+    .map((specifier) => specifier.split(/\s+as\s+/).pop() ?? specifier)
+    .map((name) => name.replace(/^(['"])(.*)\1$/, '$2'));
 
 const matchCssReExports = (content: string): IndexedImport[] =>
   [...content.matchAll(CSS_RE_EXPORT_REGEX)].flatMap((match) => {
