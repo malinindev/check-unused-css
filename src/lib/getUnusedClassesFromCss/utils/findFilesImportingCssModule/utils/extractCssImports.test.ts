@@ -166,6 +166,28 @@ describe('extractCssImports', () => {
       ]);
     });
 
+    test('accepts a line comment between import and the parenthesis', () => {
+      expect(
+        extractCssImports(`import // lazy\n('./Card.module.css');`, 'Card.ts')
+      ).toEqual([
+        {
+          dynamicImport: { line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
+    test.each([
+      ['inside one comment', (body: string) => `/* ${body} */`],
+      ['never closed', (body: string) => body],
+    ])('scans many import /* starts %s in linear time', (_label, wrap) => {
+      const source = `${wrap('import /* '.repeat(20_000))}\nconst s = './x.module.css';`;
+      const started = performance.now();
+
+      extractCssImports(source, 'Card.ts');
+      expect(performance.now() - started).toBeLessThan(1000);
+    });
+
     test('does not mistake a method named import for a dynamic import', () => {
       expect(extractCssImports(`loader.import('./Card.module.css');`)).toEqual(
         []
