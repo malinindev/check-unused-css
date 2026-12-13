@@ -72,6 +72,7 @@ describe('findModuleAliasNames (#115)', () => {
     ['a namespace', 'namespace y { export const a = 1; }'],
     ['an import-equals name', "import y = require('./other');"],
     ['an enum member', 'enum E { y = 1, z = y + 1 }'],
+    ['a quoted enum member', `enum E { 'y' = 1, z = y + 1 }`],
     [
       'the first name of a dotted namespace',
       'namespace y.z { export const k = 1; }',

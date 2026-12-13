@@ -113,9 +113,15 @@ const countDeclaredNames = (ast: TSESTree.Program): Map<string, number> => {
           add(current.id.name);
           return;
         case 'TSEnumMember':
-          // A member name is in scope in the enum's later initializers.
+          // A member name, quoted or not, is in scope in the enum's later
+          // initializers.
           if (current.id.type === 'Identifier') {
             add(current.id.name);
+          } else if (
+            current.id.type === 'Literal' &&
+            typeof current.id.value === 'string'
+          ) {
+            add(current.id.value);
           }
           return;
         case 'TSModuleDeclaration': {
