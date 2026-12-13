@@ -48,11 +48,14 @@ const toSite = (
   };
 };
 
-// `x` in `{ default as x, y }`, or `default` in `{ default }`.
-const firstExportedName = (specifiers: string): string => {
-  const first = specifiers.split(',')[0]?.trim() ?? '';
-  return first.split(/\s+as\s+/).pop() ?? first;
-};
+// The exported names of the value specifiers in `{ default as x, type T, y }`:
+// `['x', 'y']`. A `type` specifier exports no value.
+const valueExportedNames = (specifiers: string): string[] =>
+  specifiers
+    .split(',')
+    .map((specifier) => specifier.trim())
+    .filter((specifier) => specifier !== '' && !/^type\s/.test(specifier))
+    .map((specifier) => specifier.split(/\s+as\s+/).pop() ?? specifier);
 
 const matchCssReExports = (content: string): IndexedImport[] =>
   [...content.matchAll(CSS_RE_EXPORT_REGEX)].flatMap((match) => {
@@ -60,17 +63,13 @@ const matchCssReExports = (content: string): IndexedImport[] =>
     if (!importPath) {
       return [];
     }
-    const exportedName =
-      match[2] === undefined ? (match[1] ?? '*') : firstExportedName(match[2]);
-    return [
-      {
-        index: match.index,
-        cssImport: {
-          reExport: { exportedName, ...toSite(content, match.index) },
-          importPath,
-        },
-      },
-    ];
+    const exportedNames =
+      match[2] === undefined ? [match[1] ?? '*'] : valueExportedNames(match[2]);
+    const site = toSite(content, match.index);
+    return exportedNames.map((exportedName) => ({
+      index: match.index,
+      cssImport: { reExport: { exportedName, ...site }, importPath },
+    }));
   });
 
 const nameOf = (node: TSESTree.Identifier | TSESTree.StringLiteral): string =>

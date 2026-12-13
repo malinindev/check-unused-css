@@ -88,6 +88,29 @@ describe('extractCssImports', () => {
       expect(extractCssImports(source, 'index.ts')).toEqual([]);
     });
 
+    test('skips inline type-only specifiers when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `export { type default as T } from './Card.module.css';\nconst = ;`,
+          'index.ts'
+        )
+      ).toEqual([]);
+    });
+
+    test('keeps the value specifiers of a mixed re-export when the file does not parse', () => {
+      expect(
+        extractCssImports(
+          `export { type default as T, default as cardStyles } from './Card.module.css';\nconst = ;`,
+          'index.ts'
+        )
+      ).toEqual([
+        {
+          reExport: { exportedName: 'cardStyles', line: 1, column: 1 },
+          importPath: './Card.module.css',
+        },
+      ]);
+    });
+
     test('falls back to the text match when the file does not parse', () => {
       expect(
         extractCssImports(
