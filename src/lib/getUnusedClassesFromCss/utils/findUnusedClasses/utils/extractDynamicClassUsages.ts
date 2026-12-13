@@ -5,8 +5,8 @@ import type { DynamicClassUsage } from '../../../../../types.js';
 import { analyzeSource } from './analyzeSource.js';
 import { findModuleReferences } from './findModuleReferences.js';
 
-// A key that names one class as written: `s['foo']`, `s[0]`, s[`foo`]. Other
-// literals (`s[null]`, `s[true]`) count as dynamic, as the text check did.
+// Keys the text check also took as static: `s['foo']`, `s[0]`, s[`foo`].
+// Other literals (`s[null]`, `s[true]`) count as dynamic, as they did there.
 const isStaticKey = (key: TSESTree.Node): boolean =>
   (key.type === 'Literal' &&
     (typeof key.value === 'string' || typeof key.value === 'number')) ||
