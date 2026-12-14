@@ -1,5 +1,9 @@
 import { describe, expect, test } from 'bun:test';
-import { extractUsedClasses } from './extractUsedClasses.js';
+import {
+  extractUsedClasses,
+  extractUsedClassesWithLocations,
+} from './extractUsedClasses.js';
+import { SHADOWED } from '../../../__tests__/shadowedImportSource.js';
 
 describe('extractUsedClasses', () => {
   test('extracts classes used with dot notation', () => {
@@ -126,5 +130,22 @@ describe('extractUsedClasses', () => {
     });
 
     expect(result).toEqual([]);
+  });
+
+  describe('matches the import binding, not the name (#116)', () => {
+    test('ignores reads of a local that shadows the import', () => {
+      expect(
+        extractUsedClasses({ sourceContent: SHADOWED, importNames: ['s'] })
+      ).toEqual(['inClosure']);
+    });
+
+    test('reports locations only for reads of the import', () => {
+      expect(
+        extractUsedClassesWithLocations({
+          sourceContent: SHADOWED,
+          importNames: ['s'],
+        }).map(({ className }) => className)
+      ).toEqual(['inClosure']);
+    });
   });
 });

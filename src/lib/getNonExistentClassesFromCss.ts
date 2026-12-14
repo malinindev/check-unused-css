@@ -16,6 +16,7 @@ import {
   findFilesImportingCssModule,
 } from './getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
 import { extractDynamicClassUsages } from './getUnusedClassesFromCss/utils/findUnusedClasses/utils/extractDynamicClassUsages.js';
+import { findModuleAliasNames } from './getUnusedClassesFromCss/utils/moduleAliases/findModuleAliases.js';
 import { detectModulePassedToFunction } from './getUnusedClassesFromCss/utils/passedToFunction/detectModulePassedToFunction.js';
 import { collectPartialNames } from './getUnusedClassesFromCss/utils/scssImports/index.js';
 
@@ -57,8 +58,8 @@ export const getNonExistentClassesFromCss = async ({
   ]);
 
   // If any importer hands the whole module on (to a function, a prop, a
-  // variable, a dynamic `import()` or a re-export), ignore the module entirely
-  // (matching the unused path), not just that one file.
+  // `let` or exported variable, a dynamic `import()` or a re-export), ignore
+  // the module entirely (matching the unused path), not just that one file.
   const staticImporters: Extract<CssModuleImporter, { importName: string }>[] =
     [];
   for (const importingFileData of importingFilesData) {
@@ -100,12 +101,23 @@ export const getNonExistentClassesFromCss = async ({
       srcDir,
     });
 
+    // Reads through a `const styles = rawStyles as T` alias are reads of the
+    // module (#115).
+    const moduleNames = [
+      importingFileData.importName,
+      ...findModuleAliasNames(
+        sourceContent,
+        importingFileData.importName,
+        importingFileData.file
+      ),
+    ];
+
     // Skip analysis if dynamic usage is detected
     if (
       extractDynamicClassUsages(
         sourceContent,
-        [importingFileData.importName],
-        ''
+        moduleNames,
+        importingFileData.file
       ).length > 0
     ) {
       continue;
@@ -113,7 +125,7 @@ export const getNonExistentClassesFromCss = async ({
 
     const usedClassesWithLocations = extractUsedClassesWithLocations({
       sourceContent,
-      importNames: [importingFileData.importName],
+      importNames: moduleNames,
       filePath: importingFileData.file,
     });
 

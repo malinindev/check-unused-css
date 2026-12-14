@@ -40,7 +40,7 @@ export type ModuleIgnoredResult = {
   column: number;
 } & (
   | {
-      /** The import binding that was passed (e.g. `s`). */
+      /** The name that was passed: the import (e.g. `s`) or a const alias of it. */
       importName: string;
     }
   | {

@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { extractDynamicClassUsages } from './extractDynamicClassUsages.js';
+import { SHADOWED } from '../../../../../__tests__/shadowedImportSource.js';
 
 describe('extractDynamicClassUsages', () => {
   const importNames = ['styles', 'classes'];
@@ -292,7 +293,7 @@ describe('extractDynamicClassUsages', () => {
     test('handles complex real-world examples', () => {
       const realWorldExamples = [
         // React component with conditional classes
-        'className={styles[isActive ? "active" : "inactive"]}',
+        'const el = <div className={styles[isActive ? "active" : "inactive"]} />;',
         // CSS Modules with computed names
         // biome-ignore lint/suspicious/noTemplateCurlyInString: for test
         'const cls = styles[`${prefix}${variant}${size}`];',
@@ -313,5 +314,70 @@ describe('extractDynamicClassUsages', () => {
         expect(result.length).toBeGreaterThan(0);
       }
     });
+  });
+
+  describe('matches the import binding, not the name (#116)', () => {
+    test('ignores a dynamic key on a local that shadows the import', () => {
+      expect(extractDynamicClassUsages(SHADOWED, ['s'], 'test.tsx')).toEqual(
+        []
+      );
+    });
+
+    test('still detects a dynamic key on the import inside a closure', () => {
+      const result = extractDynamicClassUsages(
+        `import s from './x.module.css';\nconst f = (key) => s[key];`,
+        ['s'],
+        'test.tsx'
+      );
+      expect(result).toEqual([
+        { className: 's[key]', file: 'test.tsx', line: 2, column: 20 },
+      ]);
+    });
+
+    test.each([
+      ['null', 's[null]'],
+      ['boolean', 's[true]'],
+      ['regex', 's[/x/]'],
+    ])('treats a %s key as dynamic, like a variable', (_label, access) => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\nconst c = ${access};`,
+          ['s'],
+          'test.tsx'
+        ).map((usage) => usage.className)
+      ).toEqual([access]);
+    });
+
+    test.each([
+      ['string', `s['foo']`],
+      ['number', 's[0]'],
+      ['template without substitutions', 's[`foo`]'],
+    ])('treats a %s key as static', (_label, access) => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\nconst c = ${access};`,
+          ['s'],
+          'test.tsx'
+        )
+      ).toEqual([]);
+    });
+
+    test('ignores a dynamic key inside a comment or a string', () => {
+      expect(
+        extractDynamicClassUsages(
+          `import s from './x.module.css';\n// s[key]\nconst t = 's[key]';`,
+          ['s'],
+          'test.tsx'
+        )
+      ).toEqual([]);
+    });
+  });
+
+  test('detects a dynamic key on a name with a dollar sign', () => {
+    expect(
+      extractDynamicClassUsages('const c = $s[key];', ['$s'], 'test.tsx')
+    ).toEqual([
+      { className: '$s[key]', file: 'test.tsx', line: 1, column: 11 },
+    ]);
   });
 });

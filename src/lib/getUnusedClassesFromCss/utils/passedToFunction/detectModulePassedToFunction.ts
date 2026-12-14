@@ -1,11 +1,15 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { Node } from 'estree';
 import { walk } from 'estree-walker';
-import { contentToAst } from '../findUnusedClasses/utils/contentToAst.js';
+import { analyzeSource } from '../findUnusedClasses/utils/analyzeSource.js';
+import { findModuleReferences } from '../findUnusedClasses/utils/findModuleReferences.js';
+import { findModuleAliases } from '../moduleAliases/findModuleAliases.js';
 
 export type PassedToFunctionSite = {
   line: number;
   column: number;
+  /** The name handed on: the import, or an alias of it (#115). */
+  name: string;
 };
 
 // Children under these keys are TypeScript types, never runtime values, so
@@ -108,14 +112,17 @@ const isSkippedSubtree = (node: TSESTree.Node): boolean => {
  * Any value reference to `importName` counts, except a property read (`s.foo`,
  * `s["foo"]`, `s[key]`), which the access passes analyze. That covers call and
  * `new` arguments, object property values and shorthands, JSX props, spreads,
- * array elements, assignments, returns, type assertions and re-exports (issue
- * #108). The import itself, `typeof s`, `void s`, declared names that only
- * shadow it (`function C({ s })`) and type-only uses (`keyof typeof s`,
- * `export type { s }`) do not count.
+ * array elements, assignments (but not a const alias, below), returns, type
+ * assertions and re-exports (issue #108). The import itself, `typeof s`,
+ * `void s`, declared names that only shadow it (`function C({ s })`) and
+ * type-only uses (`keyof typeof s`, `export type { s }`) do not count.
  *
- * Like the other AST passes here, it matches by name without scope resolution.
- * A shadowing local named `s` could trigger too, but that only ignores a module
- * (never a false finding) and doesn't happen with real module bindings.
+ * A `const y = s as T` alias is followed instead (#115): the declaration is
+ * not a hand-off, and any hand-off of `y` counts as one of `s`.
+ *
+ * Like the other AST passes here, it follows the import binding, not the
+ * name: a local that shadows `s` (a parameter, a block-scoped variable) is a
+ * different value, so handing it on does not count (#116).
  *
  * Returns the first such reference, or `null`. Throws on unparseable input.
  */
@@ -124,7 +131,13 @@ export const detectModulePassedToFunction = (
   importName: string,
   filePath?: string
 ): PassedToFunctionSite | null => {
-  const ast = contentToAst(sourceContent, filePath);
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
+  const aliases = findModuleAliases(ast, importName);
+  const references = findModuleReferences(analysis, [
+    importName,
+    ...aliases.names,
+  ]);
 
   let site: PassedToFunctionSite | null = null;
   const patternProperties = new WeakSet<TSESTree.Node>();
@@ -145,7 +158,8 @@ export const detectModulePassedToFunction = (
 
       if (
         isSkippedSubtree(current) ||
-        (typeof key === 'string' && TYPE_KEYS.has(key))
+        (typeof key === 'string' && TYPE_KEYS.has(key)) ||
+        (key === 'init' && parentNode && aliases.declarators.has(parentNode))
       ) {
         this.skip();
         return;
@@ -157,7 +171,7 @@ export const detectModulePassedToFunction = (
 
       if (
         current.type !== 'Identifier' ||
-        current.name !== importName ||
+        !references.has(current) ||
         !parentNode ||
         typeof key !== 'string'
       ) {
@@ -173,6 +187,7 @@ export const detectModulePassedToFunction = (
         line: loc ? loc.start.line : -1,
         // AST columns are 0-based; editors show 1-based.
         column: loc ? loc.start.column + 1 : -1,
+        name: current.name,
       };
     },
   });
