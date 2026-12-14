@@ -372,4 +372,12 @@ describe('extractDynamicClassUsages', () => {
       ).toEqual([]);
     });
   });
+
+  test('detects a dynamic key on a name with a dollar sign', () => {
+    expect(
+      extractDynamicClassUsages('const c = $s[key];', ['$s'], 'test.tsx')
+    ).toEqual([
+      { className: '$s[key]', file: 'test.tsx', line: 1, column: 11 },
+    ]);
+  });
 });

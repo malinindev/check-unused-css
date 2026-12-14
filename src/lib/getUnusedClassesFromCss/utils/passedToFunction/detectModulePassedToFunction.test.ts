@@ -82,7 +82,9 @@ describe('detectModulePassedToFunction', () => {
       ],
       ['a spread', `const x = { ...s };`],
       ['an array element', `fn([s]);`],
-      ['a variable assignment', `const x = s;`],
+      // `const x = s` is an alias instead (#115).
+      ['a let declaration', `let x = s;`],
+      ['an assignment', `x = s;`],
       ['a return value', `function f() { return s; }`],
       ['a constructor argument', `const w = new Wrapper(s);`],
       ['a destructuring source', `const { root } = s;`],
@@ -100,7 +102,7 @@ describe('detectModulePassedToFunction', () => {
       const result = detect(
         `import s from './x.module.css';\nconst e = <Modal className={s.modal} transitionProps={{ classNames: s }} />;`
       );
-      expect(result).toEqual({ line: 2, column: 69 });
+      expect(result).toEqual({ line: 2, column: 69, name: 's' });
     });
   });
 
@@ -171,7 +173,53 @@ describe('detectModulePassedToFunction', () => {
     test('a hand-off of the import inside a closure still triggers', () => {
       expect(
         detect(`import s from './x.module.css';\nconst f = () => fn(s);`)
-      ).toEqual({ line: 2, column: 20 });
+      ).toEqual({ line: 2, column: 20, name: 's' });
+    });
+  });
+
+  describe('a const alias of the module is followed, not a hand-off (#115)', () => {
+    test.each([
+      ['an as assertion', 'const y = s as { a: string };\nconst c = y.a;'],
+      ['a satisfies check', 'const y = s satisfies T;'],
+      ['a non-null assertion', 'const y = s!;'],
+      ['a plain const', 'const y = s;'],
+      ['a chain', 'const a = s!;\nconst b = a as T;\nconst c = b.title;'],
+    ])('%s does not trigger', (_label, body) => {
+      expect(detect(`import s from './x.module.css';\n${body}`)).toBeNull();
+    });
+
+    test.each([
+      [
+        'a call argument',
+        'const y = s as T;\nfn(y);',
+        { line: 3, column: 4, name: 'y' },
+      ],
+      [
+        'a chain end',
+        'const a = s!;\nconst b = a as T;\nfn(b);',
+        { line: 4, column: 4, name: 'b' },
+      ],
+      [
+        'an export of the alias',
+        'const y = s;\nexport { y };',
+        { line: 3, column: 10, name: 'y' },
+      ],
+      [
+        'a JSX prop',
+        'const y = s as T;\nconst e = <C styles={y} />;',
+        { line: 3, column: 22, name: 'y' },
+      ],
+    ])('handing on the alias as %s triggers there', (_label, body, site) => {
+      expect(detect(`import s from './x.module.css';\n${body}`)).toEqual(site);
+    });
+
+    test.each([
+      ['a let', 'let y = s as T;'],
+      ['an exported const', 'export const y = s as T;'],
+      ['a destructuring', 'const { a } = s;'],
+      ['an argument', 'fn(s as T);'],
+    ])('%s is still a hand-off', (_label, body) => {
+      expect(detect(`import s from './x.module.css';\n${body}`)).not.toBeNull();
     });
   });
 });
