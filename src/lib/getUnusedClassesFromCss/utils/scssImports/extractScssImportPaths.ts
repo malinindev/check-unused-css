@@ -1,4 +1,7 @@
 import postcssScss from 'postcss-scss';
+import type { ScssLoadKind } from '../../../../types.js';
+
+export type { ScssLoadKind };
 
 /**
  * Extracts the partial paths a SCSS file pulls in via `@use`, `@forward` and the
@@ -52,8 +55,6 @@ const isSassImportSpec = (segment: string): string | null => {
 
   return spec;
 };
-
-export type ScssLoadKind = 'use' | 'forward' | 'import';
 
 export type ScssImport = {
   path: string;

@@ -4,6 +4,9 @@ export type UnusedClassUsage = {
   column: number;
 };
 
+/** The Sass directive that loads a partial. */
+export type ScssLoadKind = 'use' | 'forward' | 'import';
+
 /**
  * A class the module gets a scoped copy of from a Sass partial and that the
  * module's importers never read (#117). `--check-partials` only.
@@ -11,7 +14,7 @@ export type UnusedClassUsage = {
 export type UnusedPartialClassUsage = UnusedClassUsage & {
   /** The partial, relative to the source directory, like `file`. */
   partialFile: string;
-  loadedWith: 'use' | 'forward' | 'import';
+  loadedWith: ScssLoadKind;
   /**
    * The partial with the directive, relative to the source directory, when
    * the module loads the partial through another partial.

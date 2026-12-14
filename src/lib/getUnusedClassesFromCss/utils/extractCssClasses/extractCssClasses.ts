@@ -141,7 +141,7 @@ export const extractCssClassesWithLocations = (
 
 // Sass emits nothing at the place a mixin or function body is written: it runs
 // only where it is called. A control-flow body depends on values the tool does
-// not evaluate, so its rules are left out too rather than guessed.
+// not evaluate, so it is not counted as output, and its rules are left out.
 const SKIPPED_AT_RULES = new Set([
   'mixin',
   'function',

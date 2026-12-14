@@ -24,7 +24,7 @@ import { resolveScssImport } from './resolveScssImport.js';
  * those classes is correct. (A trailing-`.css` spec like `@import 'code.css'`
  * is a plain, non-inlined CSS import and is already filtered out upstream.)
  */
-const SASS_EXTENSIONS = new Set(['.scss', '.sass']);
+export const SASS_EXTENSIONS = new Set(['.scss', '.sass']);
 
 export type PartialNames = {
   classNames: Set<string>;

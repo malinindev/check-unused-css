@@ -73,7 +73,8 @@ export const getUnusedClassesFromCss = async ({
   // used — seed it so it isn't reported as unused.
   const composedClasses = extractComposedClassesFromContent(cssContent);
   // With `--check-partials`, so is a class that the module or a partial
-  // `@extend`s (the build fails without it), or that a partial composes.
+  // `@extend`s (without `!optional`, the build fails without it), or that a
+  // partial composes.
   const sassUsedClasses = checkPartials
     ? [
         ...extractExtendedClasses(cssContent),

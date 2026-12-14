@@ -13,6 +13,7 @@ import {
   extractScssImports,
   type ScssLoadKind,
 } from './extractScssImportPaths.js';
+import { SASS_EXTENSIONS } from './collectPartialClasses.js';
 import { resolveScssImport } from './resolveScssImport.js';
 
 export type PartialCopy = {
@@ -32,8 +33,6 @@ export type PartialCopy = {
   /** Classes the partial uses through `composes:` or `@extend`. */
   usedClasses: string[];
 };
-
-const SASS_EXTENSIONS = new Set(['.scss', '.sass']);
 
 /**
  * Every partial a Sass module loads through `@use`, `@forward` or `@import`,

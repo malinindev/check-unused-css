@@ -120,7 +120,7 @@ Found 1 classes that CSS modules get from Sass partials but never use:
 
 Each finding points at the rule in the partial and names the module whose copy is unused. Delete a class that no module reads from the partial, or move it into the module that reads it.
 
-The tool skips rules that the load doesn't output: rules inside a `@mixin`, `@function` or `%placeholder`, and rules with nothing in them. It also skips rules inside `@if`, `@each`, `@for` or `@while`, because their output depends on values it doesn't evaluate. A class that the module or a partial uses with `@extend` or `composes` counts as used. With this flag, a module's own class that shares its name with a partial class is checked too. `--remove` doesn't delete these classes and lists them for manual review instead.
+The tool skips rules that the load doesn't output: rules inside a `@mixin`, `@function` or `%placeholder`, and rules with nothing in them. It also skips rules inside `@if`, `@each`, `@for` or `@while`, and rules whose only output is inside one, because that output depends on values it doesn't evaluate. A class that the module or a partial uses with `@extend` (without `!optional`) or `composes` counts as used. With this flag, a module's own class that shares its name with a partial class is checked too. `--remove` doesn't delete these classes and lists them for manual review instead.
 
 #### Removing unused classes (`--remove`)
 

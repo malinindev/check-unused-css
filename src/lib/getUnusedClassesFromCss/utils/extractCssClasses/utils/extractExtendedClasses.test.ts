@@ -5,7 +5,8 @@ describe('extractExtendedClasses', () => {
   test('returns the classes of every @extend target', () => {
     const css = [
       '.primary { @extend .btnBase; }',
-      '.link { @extend .reset, .inline !optional; }',
+      '.link { @extend .reset, .inline; }',
+      '.soft { @extend .maybe !optional; }',
       '.card { @extend %placeholder; @extend a.anchor; }',
     ].join('\n');
 
