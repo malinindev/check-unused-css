@@ -104,6 +104,22 @@ This is useful in CI/CD pipelines where you want to enforce explicit class usage
 
 **[Read more about why dynamic class access should be avoided](./docs/avoid-dynamic-classes.md)**
 
+#### Classes from Sass partials (`--check-partials`)
+
+Sass copies every rule of a partial loaded with `@use`, `@forward` or `@import` into each module that loads it. In a CSS module those copies are scoped like the module's own classes, so a copy that the module's importers never read is dead CSS. By default the tool doesn't check them. Use `--check-partials` to report them:
+
+```bash
+npx check-unused-css --check-partials
+```
+
+```
+Found 1 classes that CSS modules get from Sass partials but never use:
+
+  _helpers.scss:5:1 - .showOnMobile (in Card.module.scss, loaded with @use)
+```
+
+Each finding points at the rule in the partial and names the module whose copy is unused. Delete a class that no module reads from the partial, or move it into the module that reads it. Rules that the load doesn't output are skipped: rules inside a `@mixin`, `@function`, `@if`, `@each`, `@for`, `@while` or `%placeholder`, and empty rules. With this flag, a module's own class that shares its name with a partial class is checked too. `--remove` never edits a partial and lists these classes for manual review instead.
+
 #### Removing unused classes (`--remove`)
 
 Delete unused classes from CSS/SCSS files in place:

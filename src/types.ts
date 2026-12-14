@@ -4,9 +4,20 @@ export type UnusedClassUsage = {
   column: number;
 };
 
+/**
+ * A class the module gets a scoped copy of from a Sass partial and that the
+ * module's importers never read (#117). `--check-partials` only.
+ */
+export type UnusedPartialClassUsage = UnusedClassUsage & {
+  /** The partial, relative to the source directory, like `file`. */
+  partialFile: string;
+  loadedWith: 'use' | 'forward' | 'import';
+};
+
 export type UnusedClassResultWithClasses = {
   file: string;
   unusedClasses: UnusedClassUsage[];
+  unusedPartialClasses?: UnusedPartialClassUsage[];
   status: 'correct';
 };
 
@@ -82,6 +93,7 @@ export type Args = {
   targetPath?: string;
   excludePatterns?: string[];
   noDynamic: boolean;
+  checkPartials: boolean;
   mode: 'report' | 'remove';
   yes: boolean;
 };

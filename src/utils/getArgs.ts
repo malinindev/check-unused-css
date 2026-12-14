@@ -5,6 +5,7 @@ export const getArgs = (): Args => {
   let targetPath: string | undefined;
   const excludePatterns: string[] = [];
   let noDynamic = false;
+  let checkPartials = false;
   let remove = false;
   let yes = false;
 
@@ -34,6 +35,8 @@ export const getArgs = (): Args => {
       excludePatterns.push(pattern);
     } else if (arg === '--no-dynamic') {
       noDynamic = true;
+    } else if (arg === '--check-partials') {
+      checkPartials = true;
     } else if (arg === '--remove') {
       remove = true;
     } else if (arg === '--yes' || arg === '-y') {
@@ -54,6 +57,7 @@ export const getArgs = (): Args => {
     targetPath,
     excludePatterns: excludePatterns.length > 0 ? excludePatterns : undefined,
     noDynamic,
+    checkPartials,
     mode: remove ? 'remove' : 'report',
     yes,
   };

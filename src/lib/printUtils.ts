@@ -1,5 +1,9 @@
 import path from 'node:path';
 import { COLORS } from '../consts.js';
+import type {
+  CssAnalysisResult,
+  UnusedClassResultWithClasses,
+} from '../types.js';
 
 export const plural = (n: number, word: string): string =>
   `${n} ${word}${n === 1 ? '' : 's'}`;
@@ -20,4 +24,41 @@ export const formatLocationLine = (
     `  ${COLORS.cyan}${file}:${line}:${column}${COLORS.reset} - ` +
     `${color}.${className}${COLORS.reset}`
   );
+};
+
+export type ResultWithPartialClasses = UnusedClassResultWithClasses & {
+  unusedPartialClasses: NonNullable<
+    UnusedClassResultWithClasses['unusedPartialClasses']
+  >;
+};
+
+/** Modules with unread copies of partial classes (`--check-partials`, #117). */
+export const withUnusedPartialClasses = (
+  results: CssAnalysisResult[]
+): ResultWithPartialClasses[] =>
+  results.filter(
+    (result): result is ResultWithPartialClasses =>
+      result.status === 'correct' &&
+      (result.unusedPartialClasses?.length ?? 0) > 0
+  );
+
+/**
+ * One line per unread partial class per module, located at the partial's
+ * rule, which is where the fix goes: `_helpers.scss:5:1 - .showOnMobile (in
+ * Card.module.scss, loaded with @use)`.
+ */
+export const printPartialClassLines = (
+  results: ResultWithPartialClasses[],
+  color: string,
+  write: (line: string) => void
+): void => {
+  for (const result of results) {
+    for (const usage of result.unusedPartialClasses) {
+      write(
+        `${formatLocationLine(usage.partialFile, usage.line, usage.column, usage.className, color)} ` +
+          `(in ${result.file}, loaded with @${usage.loadedWith})`
+      );
+    }
+    write('');
+  }
 };

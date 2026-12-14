@@ -53,15 +53,22 @@ const isSassImportSpec = (segment: string): string | null => {
   return spec;
 };
 
-export const extractScssImportPaths = (cssContent: string): string[] => {
-  const paths: string[] = [];
+export type ScssLoadKind = 'use' | 'forward' | 'import';
+
+export type ScssImport = {
+  path: string;
+  kind: ScssLoadKind;
+};
+
+export const extractScssImports = (cssContent: string): ScssImport[] => {
+  const imports: ScssImport[] = [];
 
   let root: ReturnType<typeof postcssScss.parse>;
   try {
     root = postcssScss.parse(cssContent);
   } catch {
     // A malformed partial should never break class extraction for the module.
-    return paths;
+    return imports;
   }
 
   root.walkAtRules((atRule) => {
@@ -72,7 +79,7 @@ export const extractScssImportPaths = (cssContent: string): string[] => {
       // `as …`, `with (…)`, `show …` or `hide …` — all irrelevant here.
       const match = atRule.params.match(LEADING_QUOTED_STRING);
       if (match?.[1]) {
-        paths.push(match[1]);
+        imports.push({ path: match[1], kind: name });
       }
       return;
     }
@@ -82,11 +89,14 @@ export const extractScssImportPaths = (cssContent: string): string[] => {
       for (const segment of atRule.params.split(',')) {
         const spec = isSassImportSpec(segment);
         if (spec) {
-          paths.push(spec);
+          imports.push({ path: spec, kind: 'import' });
         }
       }
     }
   });
 
-  return paths;
+  return imports;
 };
+
+export const extractScssImportPaths = (cssContent: string): string[] =>
+  extractScssImports(cssContent).map((scssImport) => scssImport.path);

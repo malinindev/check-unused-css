@@ -76,5 +76,7 @@ export type RunSummary = {
   filesEmptied: number;
   filesSkipped: Array<{ file: string; reason: string }>;
   warnings: Array<Extract<Candidate, { kind: 'warn' }>>;
+  /** Unread classes from Sass partials, listed for review, never removed (#117). */
+  partialClassesToReview: number;
   declinedByUser: boolean;
 };

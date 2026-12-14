@@ -1,4 +1,4 @@
-import type { Rule } from 'postcss';
+import type { AtRule, Container, Document, Rule } from 'postcss';
 import postcssScss from 'postcss-scss';
 import { parseIgnoreComments } from '../../../../utils/parseIgnoreComments.js';
 import {
@@ -69,8 +69,11 @@ export const extractCssClasses = (cssContent: string): string[] => {
   return Array.from(classNames);
 };
 
-export const extractCssClassesWithLocations = (
-  cssContent: string
+type ClassNode = Rule | AtRule;
+
+const collectClassLocations = (
+  cssContent: string,
+  isIncluded: (node: ClassNode) => boolean
 ): CssClassInfo[] => {
   const { isFileIgnored, ignoredLines } = parseIgnoreComments(cssContent);
 
@@ -84,6 +87,10 @@ export const extractCssClassesWithLocations = (
 
   root.walkRules((rule) => {
     if (rule.source?.start && ignoredLines.has(rule.source.start.line)) {
+      return;
+    }
+
+    if (!isIncluded(rule)) {
       return;
     }
 
@@ -108,7 +115,7 @@ export const extractCssClassesWithLocations = (
       return;
     }
 
-    if (!isSelectorBearingAtRule(atRule)) {
+    if (!isSelectorBearingAtRule(atRule) || !isIncluded(atRule)) {
       return;
     }
 
@@ -127,3 +134,75 @@ export const extractCssClassesWithLocations = (
 
   return Array.from(classInfoMap.values());
 };
+
+export const extractCssClassesWithLocations = (
+  cssContent: string
+): CssClassInfo[] => collectClassLocations(cssContent, () => true);
+
+// Sass emits nothing at the place these are written: a mixin or function body
+// runs only where it is called, and a control-flow body depends on values the
+// tool does not evaluate.
+const NOT_EMITTED_AT_RULES = new Set([
+  'mixin',
+  'function',
+  'if',
+  'else',
+  'each',
+  'for',
+  'while',
+]);
+
+// A `%placeholder` compound, which Sass emits only where it is `@extend`ed.
+const PLACEHOLDER_REGEX = /(?:^|[\s>+~(&])%-?[_a-zA-Z]/;
+
+const isPlaceholderOnly = (rule: Rule): boolean =>
+  rule.selectors.every((selector) => PLACEHOLDER_REGEX.test(selector));
+
+// Sass drops a rule with nothing in it. `@include` and `@extend` may put
+// declarations or the selector into the output, so they count as content.
+const hasOutput = (rule: Rule): boolean => {
+  let found = false;
+  rule.walk((node) => {
+    if (
+      node.type === 'decl' ||
+      (node.type === 'atrule' &&
+        (node.name === 'include' || node.name === 'extend'))
+    ) {
+      found = true;
+      return false;
+    }
+    return undefined;
+  });
+  return found;
+};
+
+const isEmitted = (node: ClassNode): boolean => {
+  if (node.type === 'rule' && (isPlaceholderOnly(node) || !hasOutput(node))) {
+    return false;
+  }
+
+  let parent: Container | Document | undefined = node.parent;
+  for (; parent; parent = parent.parent) {
+    if (
+      parent.type === 'atrule' &&
+      NOT_EMITTED_AT_RULES.has((parent as AtRule).name.toLowerCase())
+    ) {
+      return false;
+    }
+    if (parent.type === 'rule' && isPlaceholderOnly(parent as Rule)) {
+      return false;
+    }
+  }
+
+  return true;
+};
+
+/**
+ * Like `extractCssClassesWithLocations`, but only the classes of rules Sass
+ * puts into the output where the file is loaded: rules inside a mixin,
+ * function, `@if`/`@each`/`@for`/`@while` or `%placeholder`, and empty rules,
+ * are left out (#117).
+ */
+export const extractEmittedCssClassesWithLocations = (
+  cssContent: string
+): CssClassInfo[] => collectClassLocations(cssContent, isEmitted);

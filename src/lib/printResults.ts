@@ -7,7 +7,11 @@ import type {
   UnusedClassResultNoClasses,
   UnusedClassResultWithClasses,
 } from '../types.js';
-import { formatLocationLine } from './printUtils.js';
+import {
+  formatLocationLine,
+  printPartialClassLines,
+  withUnusedPartialClasses,
+} from './printUtils.js';
 
 export const printResults = (
   results: CssAnalysisResult[],
@@ -32,6 +36,8 @@ export const printResults = (
     (result): result is NonExistentClassResult =>
       result.status === 'nonExistentClasses'
   );
+
+  const partialClassResults = withUnusedPartialClasses(results);
 
   const ignoredModuleResults = results.filter(
     (result): result is ModuleIgnoredResult =>
@@ -187,7 +193,30 @@ export const printResults = (
     console.log(
       `${COLORS.cyan}Tip:${COLORS.reset} run ${COLORS.cyan}check-unused-css --remove${COLORS.reset} to delete the safely-removable ones automatically (preview + confirmation before any file is touched).\n`
     );
-  } else if (
+  }
+
+  if (partialClassResults.length > 0) {
+    const totalPartialClasses = partialClassResults.reduce(
+      (sum, result) => sum + result.unusedPartialClasses.length,
+      0
+    );
+
+    console.error(
+      `${COLORS.red}Found ${totalPartialClasses} classes that CSS modules get from Sass partials but never use:${COLORS.reset}\n`
+    );
+
+    printPartialClassLines(partialClassResults, COLORS.red, (line) =>
+      console.log(line)
+    );
+
+    console.log(
+      `${COLORS.cyan}Tip:${COLORS.reset} each module that loads a partial gets its own copy of the partial's rules. Delete a class that no module reads from the partial, or move it into the module that reads it. ${COLORS.cyan}--remove${COLORS.reset} never edits partials.\n`
+    );
+  }
+
+  if (
+    resultsWithUnusedClasses.length === 0 &&
+    partialClassResults.length === 0 &&
     notImportedResults.length === 0 &&
     nonExistentClassResults.length === 0
   ) {

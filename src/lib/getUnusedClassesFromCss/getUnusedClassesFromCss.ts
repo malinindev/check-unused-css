@@ -3,6 +3,7 @@ import type {
   DynamicClassUsage,
   UnusedClassResult,
   UnusedClassUsage,
+  UnusedPartialClassUsage,
 } from '../../types.js';
 import { getContentOfFiles } from '../../utils/getContentOfFiles.js';
 import { parseIgnoreComments } from '../../utils/parseIgnoreComments.js';
@@ -25,25 +26,46 @@ import {
 import { findModuleAliasNames } from './utils/moduleAliases/findModuleAliases.js';
 import { detectModulePassedToFunction } from './utils/passedToFunction/detectModulePassedToFunction.js';
 import { rescueUsedAncestors } from './utils/rescueUsedAncestors.js';
-import { collectPartialClasses } from './utils/scssImports/index.js';
+import {
+  collectPartialClasses,
+  collectPartialCopies,
+} from './utils/scssImports/index.js';
 
 type GetUnusedClassesFromCssParams = {
   cssFile: string;
   srcDir: string;
   cssImportIndex: CssImportIndex;
+  /** Also report unread copies of classes from Sass partials (#117). */
+  checkPartials?: boolean;
 };
 
 export const getUnusedClassesFromCss = async ({
   cssFile,
   srcDir,
   cssImportIndex,
+  checkPartials = false,
 }: GetUnusedClassesFromCssParams): Promise<UnusedClassResult | null> => {
   const cssContent = getContentOfFiles({ files: [cssFile], srcDir });
   const cssClassesWithLocations = extractCssClassesWithLocations(cssContent);
   const cssClasses = cssClassesWithLocations.map((info) => info.className);
   const ancestry: ClassAncestry = extractCssClassAncestry(cssContent);
 
-  if (cssClasses.length === 0) {
+  // Sass gives the module its own scoped copy of every rule of a loaded
+  // partial, so with `--check-partials` those classes are candidates too, each
+  // reported at the partial's line (#117).
+  const partialCopies = checkPartials
+    ? collectPartialCopies(path.join(srcDir, cssFile))
+    : [];
+  const candidateClasses = [
+    ...new Set([
+      ...cssClasses,
+      ...partialCopies.flatMap((copy) =>
+        copy.classes.map((info) => info.className)
+      ),
+    ]),
+  ];
+
+  if (candidateClasses.length === 0) {
     return null;
   }
 
@@ -64,12 +86,13 @@ export const getUnusedClassesFromCss = async ({
     };
   }
 
-  // Classes pulled in via `@use`/`@forward`/`@import` belong to a shared
-  // partial this module does not own, so a local class that merely shares a
-  // name with one of them must not be reported as unused. Classes that exist
-  // ONLY in a partial are never candidates here — they are not in `cssClasses`,
-  // which is extracted from this file alone (issue #90).
-  const partialClasses = collectPartialClasses(path.join(srcDir, cssFile));
+  // Without `--check-partials`, classes pulled in via `@use`/`@forward`/
+  // `@import` belong to a shared partial this module does not own, so a local
+  // class that merely shares a name with one of them must not be reported as
+  // unused (issue #90). With it, both copies are checked like any other class.
+  const partialClasses = checkPartials
+    ? []
+    : collectPartialClasses(path.join(srcDir, cssFile));
 
   const usedClasses = new Set<string>([...composedClasses, ...partialClasses]);
   const allAccesses: ClassAccess[] = [];
@@ -84,7 +107,7 @@ export const getUnusedClassesFromCss = async ({
     if (isFileIgnored) {
       // If file is ignored, treat all CSS classes as used from this file
       // This way ignored files don't cause false positives for unused classes
-      for (const className of cssClasses) {
+      for (const className of candidateClasses) {
         usedClasses.add(className);
       }
       continue;
@@ -173,7 +196,7 @@ export const getUnusedClassesFromCss = async ({
   // site, so a covers-all expression in any file suppresses unused-checking
   // even if another file would have left some class uncovered.
   const { coveredClasses, coversAll, coversAllAccesses } = applyCoverage(
-    cssClasses,
+    candidateClasses,
     allAccesses
   );
 
@@ -209,7 +232,25 @@ export const getUnusedClassesFromCss = async ({
     }
   }
 
-  if (unusedClasses.length === 0) {
+  // A read of `styles.x` reads every copy of `.x`, so a partial copy is used
+  // when the name is. A used `&-child` rescues its parent only within the
+  // partial that nests them.
+  const unusedPartialClasses: UnusedPartialClassUsage[] = [];
+  for (const copy of partialCopies) {
+    const usedInCopy = new Set(usedClasses);
+    rescueUsedAncestors(usedInCopy, copy.ancestry);
+    for (const info of copy.classes) {
+      if (!usedInCopy.has(info.className)) {
+        unusedPartialClasses.push({
+          ...info,
+          partialFile: path.relative(srcDir, copy.file),
+          loadedWith: copy.loadedWith,
+        });
+      }
+    }
+  }
+
+  if (unusedClasses.length === 0 && unusedPartialClasses.length === 0) {
     return null;
   }
 
@@ -242,6 +283,7 @@ export const getUnusedClassesFromCss = async ({
   return {
     file: cssFile,
     unusedClasses: unusedClassesWithLocations,
+    ...(checkPartials ? { unusedPartialClasses } : {}),
     status: 'correct',
   };
 };

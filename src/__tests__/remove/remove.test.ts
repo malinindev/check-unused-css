@@ -192,6 +192,50 @@ describe('--remove', () => {
     expect(result.stdout).toContain('.unusedCard');
   });
 
+  test('PartialCopies: removes the local class and lists the partial class for manual review (#117)', () => {
+    const h = fixture('PartialCopies');
+    const partial = path.join(h.tmp, '_helpers.scss');
+    const partialBefore = fs.readFileSync(partial, 'utf-8');
+    const result = runCheckUnusedCss({
+      targetPath: '.',
+      extraArgs: ['--remove', '--yes', '--check-partials'],
+      cwd: h.tmp,
+    });
+    expect(result.exitCode).toBe(0);
+
+    const after = readCss(h);
+    expect(after).not.toContain('.unusedCard');
+    expect(after).toContain('.used {');
+    expect(after).toContain("@use 'helpers';");
+    expect(fs.readFileSync(partial, 'utf-8')).toBe(partialBefore);
+    expect(result.stdout).toMatch(
+      /^\s+_helpers\.scss:5:1 - \.unusedHelper \(in Card\.module\.scss, loaded with @use\)$/m
+    );
+    expect(result.stdout).not.toMatch(/\.usedHelper \(in/);
+    expect(result.stdout).toMatch(/1 file modified · 1 rule removed/);
+  });
+
+  test('PartialOnly: only partial classes to review → no writes, manual review, exit 0 (#117)', () => {
+    const h = fixture('PartialOnly');
+    const before = readCss(h);
+    const partial = path.join(h.tmp, '_helpers.scss');
+    const partialBefore = fs.readFileSync(partial, 'utf-8');
+    const result = runCheckUnusedCss({
+      targetPath: '.',
+      extraArgs: ['--remove', '--yes', '--check-partials'],
+      cwd: h.tmp,
+    });
+    expect(result.exitCode).toBe(0);
+
+    expect(readCss(h)).toBe(before);
+    expect(fs.readFileSync(partial, 'utf-8')).toBe(partialBefore);
+    expect(result.stdout).not.toMatch(/Nothing to remove/);
+    expect(result.stdout).toMatch(/Manual review/);
+    expect(result.stdout).toMatch(
+      /^\s+_helpers\.scss:5:1 - \.unusedHelper \(in Card\.module\.scss, loaded with @use\)$/m
+    );
+  });
+
   test('NonTty: non-TTY without --yes aborts with exit 2 and no file writes', () => {
     const h = fixture('NonTty');
     const before = readCss(h);
