@@ -200,6 +200,13 @@ describe('--check-partials reports unread copies of partial classes', () => {
     expect(result.stdout).not.toMatch(mentions('base'));
   });
 
+  test('an @extend in a partial behind an ignored directive keeps its target', () => {
+    const result = run('noError/ScssPartialIgnoredExtend');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toMatch(mentions('btn'));
+  });
+
   test('the flag does not change the non-existent class check', () => {
     const result = run('withError/ScssUseNonExistent');
 

@@ -1,7 +1,7 @@
 import postcssScss from 'postcss-scss';
 
 // A plain class in an `@extend` target: `.btn` in `@extend .btn;`.
-const CLASS_IN_TARGET_REGEX = /\.(-?[_a-zA-Z][\w-]*)/g;
+const CLASS_IN_TARGET_REGEX = /\.((?:--|-?[_a-zA-Z])[\w-]*)/g;
 
 /**
  * Returns the classes that `@extend` targets in a Sass file. Sass fails the

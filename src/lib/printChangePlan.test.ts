@@ -1,6 +1,9 @@
 import { describe, expect, test } from 'bun:test';
 import { buildChangePlan } from './applyChangePlan/index.js';
-import { printChangePlan } from './printChangePlan.js';
+import {
+  printChangePlan,
+  printPartialClassesToReview,
+} from './printChangePlan.js';
 
 const capture = (cssSource: string, unused: string[]): string[] => {
   const plan = buildChangePlan({
@@ -183,5 +186,34 @@ describe('printChangePlan', () => {
     const lines = capture('.used { color: red }', ['unused']).map(stripAnsi);
     expect(lines).toHaveLength(1);
     expect(lines[0]).toBe('Nothing to remove.');
+  });
+
+  test('partial classes to review: paths relative to cwd like the plan (#117)', () => {
+    const lines: string[] = [];
+    printPartialClassesToReview(
+      [
+        {
+          file: 'components/Card.module.scss',
+          unusedClasses: [],
+          unusedPartialClasses: [
+            {
+              className: 'unusedHelper',
+              line: 5,
+              column: 1,
+              partialFile: 'styles/_helpers.scss',
+              loadedWith: 'forward',
+              loadedFrom: 'styles/_index.scss',
+            },
+          ],
+          status: 'correct',
+        },
+      ],
+      '/project/src',
+      { writeLine: (line) => lines.push(stripAnsi(line)), cwd: '/project' }
+    );
+
+    expect(lines).toContain(
+      '  src/styles/_helpers.scss:5:1 - .unusedHelper (in src/components/Card.module.scss, loaded with @forward in src/styles/_index.scss)'
+    );
   });
 });

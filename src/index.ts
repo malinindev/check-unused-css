@@ -296,7 +296,7 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
   if (planHasAnyActivity(plan)) {
     printChangePlan(plan);
   }
-  printPartialClassesToReview(partialClassResults);
+  printPartialClassesToReview(partialClassResults, ctx.srcDir);
 
   const hasWritableEdits = plan.files.some((fp) => fp.edits.length > 0);
 

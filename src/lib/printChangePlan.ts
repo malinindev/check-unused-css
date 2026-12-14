@@ -1,3 +1,4 @@
+import path from 'node:path';
 import { COLORS } from '../consts.js';
 import type { ChangePlan, FilePlan } from './applyChangePlan/index.js';
 import {
@@ -133,15 +134,21 @@ const printFileWarnings = (
  */
 export const printPartialClassesToReview = (
   results: ResultWithPartialClasses[],
-  options: Pick<PrintOptions, 'writeLine'> = {}
+  /** The directory the result paths are relative to. */
+  srcDir: string,
+  options: PrintOptions = {}
 ): void => {
   if (results.length === 0) {
     return;
   }
 
   const write = options.writeLine ?? ((line: string) => console.log(line));
+  const cwd = options.cwd ?? process.cwd();
   write(
     `${COLORS.yellow}Could not auto-remove — these classes come from Sass partials, which other modules may load. Please review manually:${COLORS.reset}`
   );
-  printPartialClassLines(results, COLORS.yellow, write);
+  // Relative to cwd, like the rest of the plan.
+  printPartialClassLines(results, COLORS.yellow, write, (file) =>
+    toRel(path.join(srcDir, file), cwd)
+  );
 };

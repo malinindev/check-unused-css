@@ -167,17 +167,17 @@ describe('collectPartialCopies', () => {
     expect(classNamesOf(module)).toEqual({ '_a.scss': ['a'] });
   });
 
-  test('a file-level ignore comment in the module skips its partials', () => {
+  test("a file-level ignore comment in the module skips its partials' classes", () => {
     write('_shared.scss', '.box { a: b; }');
     const module = write(
       'M.module.scss',
       `/* check-unused-css-disable */\n@use 'shared';\n.local { a: b; }`
     );
 
-    expect(collectPartialCopies(module)).toEqual([]);
+    expect(classNamesOf(module)).toEqual({ '_shared.scss': [] });
   });
 
-  test('a next-line ignore comment skips the directive below it', () => {
+  test('a next-line ignore comment skips the classes of the partial it loads', () => {
     write('_a.scss', '.a { a: b; }');
     write('_b.scss', '.b { a: b; }');
     write('_c.scss', '.c { a: b; }');
@@ -187,7 +187,12 @@ describe('collectPartialCopies', () => {
       `// check-unused-css-disable-next-line\n@use 'a';\n@use 'b';\n@use 'mid';`
     );
 
-    expect(classNamesOf(module)).toEqual({ '_b.scss': ['b'], '_mid.scss': [] });
+    expect(classNamesOf(module)).toEqual({
+      '_a.scss': [],
+      '_b.scss': ['b'],
+      '_mid.scss': [],
+      '_c.scss': [],
+    });
   });
 
   test('keeps ancestry only for classes the partial outputs', () => {
@@ -212,5 +217,49 @@ describe('collectPartialCopies', () => {
       'base',
       'reset',
     ]);
+  });
+
+  test('a partial loaded in a bare :global block or a %placeholder gives no scoped copies', () => {
+    write('_legacy.scss', '.btn { a: b; }');
+    write('_leaf.scss', '.helper { a: b; }');
+    write('_wrapper.scss', `%unused { @import 'leaf'; }\n.kept { a: b; }`);
+    const module = write(
+      'M.module.scss',
+      `:global { @import 'legacy'; }\n@use 'wrapper';\n.local { a: b; }`
+    );
+
+    expect(classNamesOf(module)).toEqual({
+      '_legacy.scss': [],
+      '_wrapper.scss': ['kept'],
+      '_leaf.scss': [],
+    });
+  });
+
+  test('a partial behind an ignored directive still lists the classes it @extends', () => {
+    write('_base.scss', '.btn { a: b; }');
+    write('_variants.scss', '.primary { @extend .btn; }');
+    const module = write(
+      'M.module.scss',
+      `@import 'base';\n// check-unused-css-disable-next-line\n@import 'variants';`
+    );
+
+    const variants = collectPartialCopies(module).find((copy) =>
+      copy.file.endsWith('_variants.scss')
+    );
+    expect(variants?.classes).toEqual([]);
+    expect(variants?.usedClasses).toEqual(['btn']);
+  });
+
+  test('a partial reached both ways is reported by its scoped route', () => {
+    write('_shared.scss', '.box { a: b; }');
+    write('_g.scss', `:global { @import 'shared'; }`);
+    const module = write('M.module.scss', `@use 'g';\n@use 'other';`);
+    write('_other.scss', `@forward 'shared';`);
+
+    const shared = collectPartialCopies(module).find((copy) =>
+      copy.file.endsWith('_shared.scss')
+    );
+    expect(shared?.classes.map((info) => info.className)).toEqual(['box']);
+    expect(path.basename(shared?.loadedFrom ?? '')).toBe('_other.scss');
   });
 });

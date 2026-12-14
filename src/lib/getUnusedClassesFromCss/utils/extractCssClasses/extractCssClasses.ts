@@ -185,6 +185,17 @@ const hasOutput = (container: Container): boolean =>
     return false;
   });
 
+/** Whether a `%placeholder`-only rule encloses the node (see `isEmitted`). */
+export const isInsidePlaceholder = (node: ClassNode): boolean => {
+  let parent: Container | Document | undefined = node.parent;
+  for (; parent; parent = parent.parent) {
+    if (parent.type === 'rule' && isPlaceholderOnly(parent as Rule)) {
+      return true;
+    }
+  }
+  return false;
+};
+
 const isEmitted = (node: ClassNode): boolean => {
   if (node.type === 'rule' && (isPlaceholderOnly(node) || !hasOutput(node))) {
     return false;
@@ -194,15 +205,16 @@ const isEmitted = (node: ClassNode): boolean => {
     return false;
   }
 
+  if (isInsidePlaceholder(node)) {
+    return false;
+  }
+
   let parent: Container | Document | undefined = node.parent;
   for (; parent; parent = parent.parent) {
     if (
       parent.type === 'atrule' &&
       SKIPPED_AT_RULES.has((parent as AtRule).name.toLowerCase())
     ) {
-      return false;
-    }
-    if (parent.type === 'rule' && isPlaceholderOnly(parent as Rule)) {
       return false;
     }
   }

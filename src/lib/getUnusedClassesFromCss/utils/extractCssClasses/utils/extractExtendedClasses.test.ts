@@ -8,6 +8,7 @@ describe('extractExtendedClasses', () => {
       '.link { @extend .reset, .inline; }',
       '.soft { @extend .maybe !optional; }',
       '.card { @extend %placeholder; @extend a.anchor; }',
+      '.mod { @extend .--base; }',
     ].join('\n');
 
     expect(extractExtendedClasses(css)).toEqual([
@@ -15,6 +16,7 @@ describe('extractExtendedClasses', () => {
       'reset',
       'inline',
       'anchor',
+      '--base',
     ]);
   });
 

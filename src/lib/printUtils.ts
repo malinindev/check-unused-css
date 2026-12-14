@@ -52,13 +52,18 @@ export const withUnusedPartialClasses = (
 export const printPartialClassLines = (
   results: ResultWithPartialClasses[],
   color: string,
-  write: (line: string) => void
+  write: (line: string) => void,
+  /** Maps a path from a result (relative to the source directory) for display. */
+  showPath: (file: string) => string = (file) => file
 ): void => {
   for (const result of results) {
     for (const usage of result.unusedPartialClasses) {
+      const loadedFrom = usage.loadedFrom
+        ? ` in ${showPath(usage.loadedFrom)}`
+        : '';
       write(
-        `${formatLocationLine(usage.partialFile, usage.line, usage.column, usage.className, color)} ` +
-          `(in ${result.file}, loaded with @${usage.loadedWith}${usage.loadedFrom ? ` in ${usage.loadedFrom}` : ''})`
+        `${formatLocationLine(showPath(usage.partialFile), usage.line, usage.column, usage.className, color)} ` +
+          `(in ${showPath(result.file)}, loaded with @${usage.loadedWith}${loadedFrom})`
       );
     }
     write('');
