@@ -82,7 +82,11 @@ export const buildCssImportIndex = async (
         });
 
         for (const cssPath of candidates) {
-          const key = `${kind}:${cssPath}`;
+          // Each name a module is re-exported under is followed separately.
+          const key =
+            'reExport' in cssImport
+              ? `${kind}:${cssImport.reExport.exportedName}:${cssPath}`
+              : `${kind}:${cssPath}`;
           if (indexedKeys.has(key)) {
             continue;
           }

@@ -122,6 +122,10 @@ export * as again from './Card.module.css';`
         file: 'index.ts',
         reExport: { exportedName: 'cardStyles', line: 2, column: 10 },
       },
+      {
+        file: 'index.ts',
+        reExport: { exportedName: 'again', line: 3, column: 1 },
+      },
     ]);
   });
 
@@ -231,6 +235,52 @@ export * as again from './Card.module.css';`
       expect(await importers()).toEqual([
         { file: 'A.tsx', importName: 'cardStyles' },
         { file: 'B.tsx', importName: 'b' },
+      ]);
+    });
+
+    test('follows every name the barrel re-exports the module under', async () => {
+      barrel(
+        `export { default as cardStyles, default as legacyStyles } from './Card.module.css';`
+      );
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
+      createFile(
+        'B.tsx',
+        `import { legacyStyles as l } from './components/Card';`
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'A.tsx', importName: 'cardStyles' },
+        { file: 'B.tsx', importName: 'l' },
+      ]);
+    });
+
+    test('follows an exact tsconfig alias to the barrel file', async () => {
+      createFile(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: {
+            baseUrl: '.',
+            paths: { '@ui': ['./components/Card/index.ts'] },
+          },
+        })
+      );
+      barrel();
+      createFile('Page.tsx', `import { cardStyles } from '@ui';`);
+
+      expect(await importers()).toEqual([
+        { file: 'Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test('follows the barrel when another file re-exports an unrelated name', async () => {
+      barrel(
+        `export { default as cardStyles } from './Card.module.css';\nexport const Card = 1;`
+      );
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
+      createFile('B.ts', `export { Card } from './components/Card';`);
+
+      expect(await importers()).toEqual([
+        { file: 'A.tsx', importName: 'cardStyles' },
       ]);
     });
 

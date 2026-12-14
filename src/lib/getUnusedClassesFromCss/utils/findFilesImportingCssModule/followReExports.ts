@@ -46,12 +46,11 @@ const fileCandidates = (resolved: string): string[] => {
   ].map((candidate) => path.normalize(candidate));
 };
 
-const resolvesTo = (
+const resolveSpecifier = (
   specifier: string,
   fromFile: string,
-  target: string,
   context: ResolveContext
-): boolean =>
+): string[] =>
   resolveImportCandidates({
     // `.` and `..` name a directory relative to the file, like `./`.
     importPath: /^\.{1,2}$/.test(specifier) ? `${specifier}/` : specifier,
@@ -59,7 +58,17 @@ const resolvesTo = (
     projectRoot: context.projectRoot,
     srcDir: context.srcDir,
     isSrcDirProjectRoot: context.isSrcDirProjectRoot,
-  }).some((resolved) => fileCandidates(resolved).includes(target));
+  });
+
+const resolvesTo = (
+  specifier: string,
+  fromFile: string,
+  target: string,
+  context: ResolveContext
+): boolean =>
+  resolveSpecifier(specifier, fromFile, context).some((resolved) =>
+    fileCandidates(resolved).includes(target)
+  );
 
 const stringValue = (node: TSESTree.Node | null | undefined): string | null =>
   node?.type === 'Literal' && typeof node.value === 'string'
@@ -160,10 +169,21 @@ const importedLocalNames = (
           return;
         }
         case 'ExportAllDeclaration':
+          // `export * from` the barrel passes the name on.
+          if (current.exportKind !== 'type' && isBarrel(current.source.value)) {
+            followable = false;
+          }
+          return;
         case 'ExportNamedDeclaration':
+          // Re-exporting the name itself passes it on; other names don't.
           if (
             current.source &&
             current.exportKind !== 'type' &&
+            current.specifiers.some(
+              (specifier) =>
+                specifier.exportKind !== 'type' &&
+                nameOf(specifier.local) === exportedName
+            ) &&
             isBarrel(current.source.value)
           ) {
             followable = false;
@@ -200,19 +220,39 @@ const importedLocalNames = (
   return followable ? localNames : null;
 };
 
-// Words a specifier of the barrel contains, one of them at least: its file
-// name without the extension, and for an index file its directory name too.
-// `.` and `..` can name an index file's directory with neither.
-const mayNameBarrel = (specifier: string, barrelPath: string): boolean => {
-  const base = path.basename(barrelPath).replace(/\.[^.]+$/, '');
-  if (base !== 'index') {
-    return specifier.includes(base);
+/**
+ * For each barrel, the source files whose specifiers resolve to it, found by
+ * resolving every specifier once: a tsconfig alias may name a barrel with no
+ * word of its path in it.
+ */
+const collectReferrers = (
+  barrelPaths: ReadonlySet<string>,
+  specifiersByFile: ReadonlyMap<string, readonly string[]>,
+  context: ResolveContext
+): Map<string, string[]> => {
+  const referrers = new Map<string, string[]>();
+  for (const [file, specifiers] of specifiersByFile) {
+    const filePath = path.normalize(path.resolve(context.srcDir, file));
+    const targets = new Set<string>();
+    for (const specifier of specifiers) {
+      for (const resolved of resolveSpecifier(specifier, filePath, context)) {
+        for (const candidate of fileCandidates(resolved)) {
+          if (barrelPaths.has(candidate) && candidate !== filePath) {
+            targets.add(candidate);
+          }
+        }
+      }
+    }
+    for (const target of targets) {
+      const files = referrers.get(target);
+      if (files) {
+        files.push(file);
+      } else {
+        referrers.set(target, [file]);
+      }
+    }
   }
-  return (
-    specifier.includes('index') ||
-    specifier.includes(path.basename(path.dirname(barrelPath))) ||
-    /(?:^|\/)\.{1,2}\/?$/.test(specifier)
-  );
+  return referrers;
 };
 
 /**
@@ -234,6 +274,19 @@ export const followReExports = (
   specifiersByFile: ReadonlyMap<string, readonly string[]>,
   context: ResolveContext
 ): void => {
+  const barrelPath = (file: string): string =>
+    path.normalize(path.resolve(context.srcDir, file));
+
+  const barrelPaths = new Set<string>();
+  for (const importers of index.values()) {
+    for (const importer of importers) {
+      if ('reExport' in importer) {
+        barrelPaths.add(barrelPath(importer.file));
+      }
+    }
+  }
+  const referrers = collectReferrers(barrelPaths, specifiersByFile, context);
+
   for (const [cssPath, importers] of index) {
     const followed: CssModuleImporter[] = [];
 
@@ -243,16 +296,19 @@ export const followReExports = (
         continue;
       }
       const { exportedName } = importer.reExport;
-      const barrelPath = path.normalize(
-        path.resolve(context.srcDir, importer.file)
-      );
+      const barrel = barrelPath(importer.file);
       const replacement = reExportsDefaultAs(
-        barrelPath,
+        barrel,
         exportedName,
         cssPath,
         context
       )
-        ? barrelImporters(barrelPath, exportedName, specifiersByFile, context)
+        ? barrelImporters(
+            barrel,
+            exportedName,
+            referrers.get(barrel) ?? [],
+            context
+          )
         : null;
 
       if (replacement && replacement.length > 0) {
@@ -271,25 +327,14 @@ export const followReExports = (
 const barrelImporters = (
   barrelPath: string,
   exportedName: string,
-  specifiersByFile: ReadonlyMap<string, readonly string[]>,
+  referrerFiles: readonly string[],
   context: ResolveContext
 ): CssModuleImporter[] | null => {
   const importers: CssModuleImporter[] = [];
 
-  for (const [file, specifiers] of specifiersByFile) {
-    const filePath = path.normalize(path.resolve(context.srcDir, file));
-    if (
-      filePath === barrelPath ||
-      !specifiers.some(
-        (specifier) =>
-          mayNameBarrel(specifier, barrelPath) &&
-          resolvesTo(specifier, filePath, barrelPath, context)
-      )
-    ) {
-      continue;
-    }
+  for (const file of referrerFiles) {
     const localNames = importedLocalNames(
-      filePath,
+      path.normalize(path.resolve(context.srcDir, file)),
       barrelPath,
       exportedName,
       context
