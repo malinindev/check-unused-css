@@ -105,9 +105,13 @@ export const printResults = (
     );
 
     for (const result of ignoredModuleResults) {
+      const reason =
+        'dynamicImport' in result
+          ? '`import()` (dynamic import) loads the whole module'
+          : `\`${result.importName}\` (whole module) passed to a function or other code`;
       console.log(
         `  ${COLORS.cyan}${result.sourceFile}:${result.line}:${result.column}${COLORS.reset} - ` +
-          `${color}\`${result.importName}\` (whole module) passed to a function or other code${COLORS.reset}`
+          `${color}${reason}${COLORS.reset}`
       );
       console.log(`  ${COLORS.cyan}module: ${result.file}${COLORS.reset}`);
       console.log('');

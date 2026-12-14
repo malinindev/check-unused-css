@@ -31,13 +31,23 @@ export type DynamicClassResult = {
 export type ModuleIgnoredResult = {
   file: string;
   status: 'ignoredPassedToFunction';
-  /** The importing source file that handed the whole module on. */
+  /**
+   * The importing source file that handed the whole module on, or loaded it
+   * with `import()`.
+   */
   sourceFile: string;
-  /** The import binding that was passed (e.g. `s`). */
-  importName: string;
   line: number;
   column: number;
-};
+} & (
+  | {
+      /** The import binding that was passed (e.g. `s`). */
+      importName: string;
+    }
+  | {
+      /** Loaded with `import()`, whose result the tool can't follow (#113). */
+      dynamicImport: true;
+    }
+);
 
 export type NonExistentClassUsage = {
   className: string;
