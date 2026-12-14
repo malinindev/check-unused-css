@@ -89,6 +89,19 @@ export const getUnusedClassesFromCss = async ({
       continue;
     }
 
+    // `import()` hands the whole module to code we can't follow (a promise, a
+    // state setter), so ignore the module like any other hand-off (#113).
+    if ('dynamicImport' in importingFileData) {
+      return {
+        file: cssFile,
+        status: 'ignoredPassedToFunction',
+        sourceFile: importingFileData.file,
+        dynamicImport: true,
+        line: importingFileData.dynamicImport.line,
+        column: importingFileData.dynamicImport.column,
+      };
+    }
+
     // A re-export hands the whole module to the files that import it, which
     // the tool doesn't follow, so ignore the module like any other hand-off
     // (#114).

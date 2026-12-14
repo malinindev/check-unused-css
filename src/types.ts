@@ -32,8 +32,8 @@ export type ModuleIgnoredResult = {
   file: string;
   status: 'ignoredPassedToFunction';
   /**
-   * The importing source file that handed the whole module on, or
-   * re-exported it.
+   * The importing source file that handed the whole module on, loaded it
+   * with `import()`, or re-exported it.
    */
   sourceFile: string;
   line: number;
@@ -42,6 +42,10 @@ export type ModuleIgnoredResult = {
   | {
       /** The import binding that was passed (e.g. `s`). */
       importName: string;
+    }
+  | {
+      /** Loaded with `import()`, whose result the tool can't follow (#113). */
+      dynamicImport: true;
     }
   | {
       /**

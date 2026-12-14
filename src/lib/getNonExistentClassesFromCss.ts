@@ -57,8 +57,8 @@ export const getNonExistentClassesFromCss = async ({
   ]);
 
   // If any importer hands the whole module on (to a function, a prop, a
-  // variable, or a re-export), ignore the module entirely (matching the
-  // unused path), not just that one file.
+  // variable, a dynamic `import()` or a re-export), ignore the module entirely
+  // (matching the unused path), not just that one file.
   const staticImporters: Extract<CssModuleImporter, { importName: string }>[] =
     [];
   for (const importingFileData of importingFilesData) {
@@ -72,7 +72,10 @@ export const getNonExistentClassesFromCss = async ({
       continue;
     }
 
-    if ('reExport' in importingFileData) {
+    if (
+      'dynamicImport' in importingFileData ||
+      'reExport' in importingFileData
+    ) {
       return null;
     }
     staticImporters.push(importingFileData);

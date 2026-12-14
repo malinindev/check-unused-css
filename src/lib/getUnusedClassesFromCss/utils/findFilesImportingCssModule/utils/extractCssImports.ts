@@ -1,5 +1,13 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
+import type { Node } from 'estree';
+import { walk } from 'estree-walker';
 import { contentToAst } from '../../findUnusedClasses/utils/contentToAst.js';
+
+/** Where a dynamic `import()` call starts, 1-based. */
+export type DynamicImportSite = {
+  line: number;
+  column: number;
+};
 
 /** A re-export of a CSS module: the name it is exported as, and where, 1-based. */
 export type ReExportSite = {
@@ -11,11 +19,13 @@ export type ReExportSite = {
 
 /**
  * A CSS module import: `import styles from '...'` binds the module to
- * `importName`; `export { default as x } from '...'` hands it on to the files
- * that import `x`, which the tool does not follow.
+ * `importName`; `import('...')` loads it at `dynamicImport` without a binding
+ * the tool can follow; `export { default as x } from '...'` hands it on to the
+ * files that import `x`, which the tool does not follow.
  */
 export type CssImport =
   | { importName: string; importPath: string }
+  | { dynamicImport: DynamicImportSite; importPath: string }
   | { reExport: ReExportSite; importPath: string };
 
 type IndexedImport = { index: number; cssImport: CssImport };
@@ -25,15 +35,27 @@ const CSS_IMPORT_REGEX =
 
 const CSS_PATH_REGEX = /\.(?:css|scss|sass)$/;
 
+// A quoted CSS path somewhere in the file: without one, the file can't hold a
+// dynamic import or a re-export of a CSS module, so it is not parsed.
+const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"`]/;
+
+// `import` followed by `(`, or by `/` that may start a comment before it, and
+// not a method named `import`. Each hint only looks a few characters past its
+// keyword, which keeps the scan linear.
+const DYNAMIC_IMPORT_HINT_REGEX = /(?<![\w$.])import\s*[(/]/;
+
 // `export {` or `export *` (maybe `export type`), or `export` followed by `/`
-// that may start a comment; and a quoted CSS path somewhere. Files without both
-// can't re-export a CSS module, so they are not parsed. A component with
-// `export const` does not match; one with a local `export { Card }` does and
-// is parsed, since text alone can't tell it from a re-export with comments in
-// it. The pattern only looks a few characters past `export`, which keeps the
-// scan linear.
+// that may start a comment. A component with `export const` does not match;
+// one with a local `export { Card }` does and is parsed, since text alone
+// can't tell it from a re-export with comments in it.
 const RE_EXPORT_HINT_REGEX = /\bexport\s*(?:type\s+)?[*{/]/;
-const CSS_PATH_HINT_REGEX = /\.(?:css|scss|sass)['"]/;
+
+// The text form of a dynamic CSS import, used only when the file does not
+// parse: a string literal or a template literal without substitutions. A
+// comment inside the call is not followed here, so a file that does not parse
+// keeps the behaviour it had before dynamic imports were indexed.
+const DYNAMIC_CSS_IMPORT_REGEX =
+  /(?<![\w$.])import\s*\(\s*(?:(['"])([^'"]+\.(?:css|scss|sass))\1|`([^`$]+\.(?:css|scss|sass))`)\s*[,)]/g;
 
 // The text form of a CSS re-export, used only when the file does not parse:
 // `export * from`, `export * as x from` or `export { ... } from`, not
@@ -46,7 +68,7 @@ const CSS_RE_EXPORT_REGEX =
 // each character is read once however many matches there are.
 const siteLocator = (
   content: string
-): ((index: number) => { line: number; column: number }) => {
+): ((index: number) => DynamicImportSite) => {
   let line = 1;
   let lineStart = 0;
   let scanned = 0;
@@ -60,6 +82,35 @@ const siteLocator = (
     scanned = Math.max(scanned, index);
     return { line, column: index - lineStart + 1 };
   };
+};
+
+const staticSpecifier = (source: TSESTree.Expression): string | null => {
+  if (source.type === 'Literal' && typeof source.value === 'string') {
+    return source.value;
+  }
+  if (source.type === 'TemplateLiteral' && source.expressions.length === 0) {
+    return source.quasis[0]?.value.cooked ?? null;
+  }
+  return null;
+};
+
+const matchDynamicCssImports = (content: string): IndexedImport[] => {
+  const toSite = siteLocator(content);
+  return [...content.matchAll(DYNAMIC_CSS_IMPORT_REGEX)].flatMap((match) => {
+    const importPath = match[2] ?? match[3];
+    if (!importPath) {
+      return [];
+    }
+    return [
+      {
+        index: match.index,
+        cssImport: {
+          dynamicImport: toSite(match.index),
+          importPath,
+        },
+      },
+    ];
+  });
 };
 
 // The exported names of the value specifiers in `{ default as x, type T, y }`:
@@ -113,20 +164,27 @@ const toReExport = (
 });
 
 /**
- * Re-exports of a CSS module found in the syntax tree: each value specifier
- * of `export { default as x } from '...'`, and `export * (as x) from '...'`.
- * Type-only re-exports and text in comments don't count. A file that does not
- * parse falls back to the text form: ignoring a module by mistake is safer
- * than missing a re-export of it.
+ * Dynamic imports and re-exports of CSS modules found in the syntax tree.
+ * `import('./x.module.css')` counts when its specifier is a string or a
+ * template literal without substitutions; each value specifier of
+ * `export { default as x } from '...'` counts, and `export * (as x) from
+ * '...'`. Text in comments and strings, the type-only `typeof import('...')`
+ * and type-only re-exports don't count.
+ *
+ * The file is parsed once for both, and only when a hint says it may hold one.
+ * A file that does not parse falls back to the text forms: ignoring a module
+ * by mistake is safer than missing a dynamic import or a re-export of it.
  */
-const extractCssReExports = (
+const extractOpaqueCssUses = (
   content: string,
   filePath?: string
 ): IndexedImport[] => {
-  if (
-    !RE_EXPORT_HINT_REGEX.test(content) ||
-    !CSS_PATH_HINT_REGEX.test(content)
-  ) {
+  if (!CSS_PATH_HINT_REGEX.test(content)) {
+    return [];
+  }
+  const wantsDynamic = DYNAMIC_IMPORT_HINT_REGEX.test(content);
+  const wantsReExports = RE_EXPORT_HINT_REGEX.test(content);
+  if (!wantsDynamic && !wantsReExports) {
     return [];
   }
 
@@ -134,44 +192,75 @@ const extractCssReExports = (
   try {
     ast = contentToAst(content, filePath);
   } catch {
-    return matchCssReExports(content);
+    return [
+      ...(wantsDynamic ? matchDynamicCssImports(content) : []),
+      ...(wantsReExports ? matchCssReExports(content) : []),
+    ];
   }
 
-  const reExports: IndexedImport[] = [];
-  for (const statement of ast.body) {
-    if (
-      (statement.type !== 'ExportNamedDeclaration' &&
-        statement.type !== 'ExportAllDeclaration') ||
-      statement.source === null ||
-      statement.exportKind === 'type' ||
-      !CSS_PATH_REGEX.test(statement.source.value)
-    ) {
-      continue;
-    }
-    const importPath = statement.source.value;
+  const uses: IndexedImport[] = [];
 
-    if (statement.type === 'ExportAllDeclaration') {
-      const exportedName = statement.exported
-        ? nameOf(statement.exported)
-        : '*';
-      reExports.push(toReExport(statement, exportedName, importPath));
-      continue;
-    }
+  if (wantsDynamic) {
+    walk(ast as Node, {
+      enter(node: Node): void {
+        const current = node as unknown as TSESTree.Node;
+        if (current.type !== 'ImportExpression') {
+          return;
+        }
+        const importPath = staticSpecifier(current.source);
+        if (importPath === null || !CSS_PATH_REGEX.test(importPath)) {
+          return;
+        }
+        const { line, column } = current.loc.start;
+        uses.push({
+          index: current.range[0],
+          cssImport: {
+            dynamicImport: { line, column: column + 1 },
+            importPath,
+          },
+        });
+      },
+    });
+  }
 
-    for (const specifier of statement.specifiers) {
-      if (specifier.exportKind !== 'type') {
-        reExports.push(
-          toReExport(specifier, nameOf(specifier.exported), importPath)
-        );
+  if (wantsReExports) {
+    for (const statement of ast.body) {
+      if (
+        (statement.type !== 'ExportNamedDeclaration' &&
+          statement.type !== 'ExportAllDeclaration') ||
+        statement.source === null ||
+        statement.exportKind === 'type' ||
+        !CSS_PATH_REGEX.test(statement.source.value)
+      ) {
+        continue;
+      }
+      const importPath = statement.source.value;
+
+      if (statement.type === 'ExportAllDeclaration') {
+        const exportedName = statement.exported
+          ? nameOf(statement.exported)
+          : '*';
+        uses.push(toReExport(statement, exportedName, importPath));
+        continue;
+      }
+
+      for (const specifier of statement.specifiers) {
+        if (specifier.exportKind !== 'type') {
+          uses.push(
+            toReExport(specifier, nameOf(specifier.exported), importPath)
+          );
+        }
       }
     }
   }
-  return reExports;
+
+  return uses;
 };
 
 /**
- * The CSS modules a source file imports or re-exports, in source order.
- * `filePath` picks the parser's JSX setting (see `contentToAst`).
+ * The CSS modules a source file imports, loads with `import()` or re-exports,
+ * in source order. `filePath` picks the parser's JSX setting (see
+ * `contentToAst`).
  */
 export const extractCssImports = (
   content: string,
@@ -191,7 +280,7 @@ export const extractCssImports = (
     }
   }
 
-  imports.push(...extractCssReExports(content, filePath));
+  imports.push(...extractOpaqueCssUses(content, filePath));
 
   return imports
     .sort((a, b) => a.index - b.index)
