@@ -130,11 +130,18 @@ export * as again from './Card.module.css';`
   });
 
   describe('follows a CSS re-export to the files that import it (#114)', () => {
+    // Sorted, since the glob that lists source files has no fixed order.
     const importers = async (css = 'components/Card/Card.module.css') =>
-      findFilesImportingCssModule(
-        css,
-        testDir,
-        await buildCssImportIndex(testDir)
+      (
+        await findFilesImportingCssModule(
+          css,
+          testDir,
+          await buildCssImportIndex(testDir)
+        )
+      ).sort((a, b) =>
+        `${a.file}\0${'importName' in a ? a.importName : ''}`.localeCompare(
+          `${b.file}\0${'importName' in b ? b.importName : ''}`
+        )
       );
 
     const barrel = (
