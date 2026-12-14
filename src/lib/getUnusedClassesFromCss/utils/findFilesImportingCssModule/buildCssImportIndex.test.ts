@@ -390,6 +390,27 @@ export * as again from './Card.module.css';`
       ]);
     });
 
+    test('reads a file that imports several barrels once more in all', async () => {
+      for (const name of ['A', 'B', 'C']) {
+        createFile(`components/${name}/${name}.module.css`, '.x {}');
+        createFile(
+          `components/${name}/index.ts`,
+          `export { default as ${name.toLowerCase()} } from './${name}.module.css';`
+        );
+      }
+      createFile(
+        'Page.tsx',
+        `import { a } from './components/A';\nimport { b } from './components/B';\nimport { c } from './components/C';`
+      );
+      readSpy = spyOn(fs, 'readFileSync');
+
+      await buildCssImportIndex(testDir);
+
+      expect(
+        countReads(readSpy as Mock<typeof fs.readFileSync>, 'Page.tsx')
+      ).toBe(2);
+    });
+
     const reExportEntry = {
       file: 'components/Card/index.ts',
       reExport: { exportedName: 'cardStyles', line: 1, column: 10 },

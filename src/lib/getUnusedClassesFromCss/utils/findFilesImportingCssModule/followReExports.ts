@@ -142,6 +142,7 @@ type BarrelUse = {
 
 const barrelUseOf = (
   filePath: string,
+  ast: TSESTree.Program | null,
   barrelPath: string,
   context: ResolveContext
 ): BarrelUse => {
@@ -150,7 +151,6 @@ const barrelUseOf = (
     passesOn: new Set(),
     opaque: false,
   };
-  const ast = parse(filePath);
   if (!ast) {
     use.opaque = true;
     return use;
@@ -376,12 +376,20 @@ export const followReExports = (
     }
     return info;
   };
+  // A file may import several barrels: parse it once for all of them.
+  const asts = new Map<string, TSESTree.Program | null>();
+  const astOf = (file: string): TSESTree.Program | null => {
+    if (!asts.has(file)) {
+      asts.set(file, parse(absolute(file)));
+    }
+    return asts.get(file) ?? null;
+  };
   const uses = new Map<string, BarrelUse>();
   const useOf = (file: string, barrel: string): BarrelUse => {
     const key = `${file}\0${barrel}`;
     let use = uses.get(key);
     if (!use) {
-      use = barrelUseOf(absolute(file), barrel, context);
+      use = barrelUseOf(absolute(file), astOf(file), barrel, context);
       uses.set(key, use);
     }
     return use;
