@@ -312,7 +312,12 @@ export * as again from './Card.module.css';`
     test.each([
       ['main', { main: 'components/Card/index.ts' }],
       ['exports', { exports: { '.': './components/Card/index.ts' } }],
-    ])('keeps a package entry point (%s) ignored: other packages may import it', async (_label, fields) => {
+      ['a wildcard export', { exports: { './*': './components/*/index.ts' } }],
+      [
+        'a compiled main',
+        { main: './dist/index.js', types: './dist/index.d.ts' },
+      ],
+    ])('keeps a barrel of a package with entry points (%s) ignored: other packages may import it', async (_label, fields) => {
       createFile('package.json', JSON.stringify({ name: 'ui', ...fields }));
       barrel();
       createFile('Page.tsx', `import { cardStyles } from './components/Card';`);
@@ -342,6 +347,31 @@ export * as again from './Card.module.css';`
         { file: 'A.tsx', reads: 2 },
         { file: 'B.tsx', reads: 2 },
       ]);
+    });
+
+    test('finds an importer between template literals with substitutions', async () => {
+      barrel();
+      createFile(
+        'A.tsx',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: template literal inside test input
+        "const a = `x ${y}`;\nimport { cardStyles } from './components/Card';\nconst b = `z ${w}`;"
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'A.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test('sees an unfollowable import between template literals with substitutions', async () => {
+      barrel();
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
+      createFile(
+        'B.tsx',
+        // biome-ignore lint/suspicious/noTemplateCurlyInString: template literal inside test input
+        "const a = `x ${y}`;\nconst card = import('./components/Card');\nconst b = `z ${w}`;"
+      );
+
+      expect(await importers()).toEqual([reExportEntry]);
     });
 
     const reExportEntry = {

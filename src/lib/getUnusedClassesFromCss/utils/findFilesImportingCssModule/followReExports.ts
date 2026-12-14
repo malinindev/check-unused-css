@@ -17,22 +17,35 @@ export type ResolveContext = {
   isSrcDirProjectRoot: boolean;
 };
 
-// String literals that could be a module specifier: quoted on one line, or a
-// template literal without substitutions. Taking every such string, wherever
-// it sits, keeps a comment between `from` or `import(` and the path from
-// hiding an importer; the syntax tree decides later whether the file really
-// imports the barrel.
-const SPECIFIER_LIKE_REGEX = /'([^'\n\\]+)'|"([^"\n\\]+)"|`([^`\\$]+)`/g;
+// Characters a module specifier does not hold, at least in code worth
+// following; a segment with one of them is code between two strings.
+const NOT_IN_SPECIFIER = /[;={}<>\n]/;
+const QUOTES = ["'", '"', '`'];
 
-/** The strings in a source file that may be module specifiers. */
-export const extractModuleSpecifiers = (content: string): string[] => [
-  ...new Set(
-    [...content.matchAll(SPECIFIER_LIKE_REGEX)].flatMap((match) => {
-      const value = match[1] ?? match[2] ?? match[3];
-      return value ? [value] : [];
-    })
-  ),
-];
+/**
+ * The strings in a source file that may be module specifiers: on each line,
+ * every piece between two neighbouring quotes of one kind. Pairing quotes
+ * across the file would let a stray quote or a template with `${}` shift the
+ * pairs and hide a later specifier; taking every neighbouring pair on a line
+ * takes both pairings, so a comment or such a template next to an import
+ * can't hide it. The syntax tree decides later whether the file really
+ * imports the barrel.
+ */
+export const extractModuleSpecifiers = (content: string): string[] => {
+  const strings = new Set<string>();
+  for (const line of content.split('\n')) {
+    for (const quote of QUOTES) {
+      const parts = line.split(quote);
+      for (let i = 1; i < parts.length - 1; i++) {
+        const part = parts[i];
+        if (part && part.length <= 300 && !NOT_IN_SPECIFIER.test(part)) {
+          strings.add(part);
+        }
+      }
+    }
+  }
+  return [...strings];
+};
 
 const SOURCE_EXTENSIONS = ['.ts', '.tsx', '.js', '.jsx'];
 
@@ -276,39 +289,36 @@ const collectReferrers = (
   return referrers;
 };
 
-// Strings under a package.json entry field: `main`, `module`, `types`, or
-// any path in `exports`, nested by condition.
-const entryPaths = (value: unknown): string[] => {
-  if (typeof value === 'string') {
-    return [value];
-  }
-  if (value && typeof value === 'object') {
-    return Object.values(value).flatMap(entryPaths);
-  }
-  return [];
-};
+// Fields through which a package.json exposes files to other packages.
+const ENTRY_FIELDS = [
+  'main',
+  'module',
+  'types',
+  'typings',
+  'browser',
+  'exports',
+];
 
 /**
- * Whether the barrel is an entry point of its nearest package.json. Other
- * packages may then import it, out of the tool's sight, so following only
- * the importers it can see would miss uses.
+ * Whether the barrel belongs to a package that other packages can import:
+ * its nearest package.json declares an entry point. Which files an entry
+ * exposes is not always visible from the sources (a compiled `dist/` path, an
+ * `exports` pattern), so any barrel of such a package counts: its importers
+ * may sit where the tool can't see them.
  */
-const isPackageEntry = (barrelPath: string): boolean => {
+const isInPublishedPackage = (barrelPath: string): boolean => {
   let dir = path.dirname(barrelPath);
   while (true) {
     const manifest = path.join(dir, 'package.json');
     if (fs.existsSync(manifest)) {
-      let pkg: Record<string, unknown>;
       try {
-        pkg = JSON.parse(fs.readFileSync(manifest, 'utf-8'));
-      } catch {
-        return false;
-      }
-      return ['main', 'module', 'types', 'typings', 'exports']
-        .flatMap((field) => entryPaths(pkg[field]))
-        .some((entry) =>
-          fileCandidates(path.resolve(dir, entry)).includes(barrelPath)
+        const pkg: Record<string, unknown> = JSON.parse(
+          fs.readFileSync(manifest, 'utf-8')
         );
+        return ENTRY_FIELDS.some((field) => pkg[field] !== undefined);
+      } catch {
+        return true;
+      }
     }
     const parent = path.dirname(dir);
     if (parent === dir) {
@@ -326,9 +336,9 @@ const isPackageEntry = (barrelPath: string): boolean => {
  * and `import { cardStyles as s } from './components/Card'` elsewhere, make
  * that file an ordinary importer of the module under the name `s`, so its
  * reads are analyzed. The re-export stays in the index, and so keeps the
- * module ignored, when no file imports the name, when the barrel is a
- * package entry point (other packages may import it), or when any file uses
- * the barrel in a way the tool can't follow.
+ * module ignored, when no file imports the name, when the barrel belongs to
+ * a package with entry points (other packages may import it), or when any
+ * file uses the barrel in a way the tool can't follow.
  *
  * `specifiersByFile` maps each source file, relative to `srcDir`, to the
  * strings it mentions, so only files that may import a barrel are read. Each
@@ -361,7 +371,7 @@ export const followReExports = (
     if (!info) {
       info = {
         defaults: defaultReExportsOf(parse(barrel)),
-        isEntry: isPackageEntry(barrel),
+        isEntry: isInPublishedPackage(barrel),
       };
       barrels.set(barrel, info);
     }

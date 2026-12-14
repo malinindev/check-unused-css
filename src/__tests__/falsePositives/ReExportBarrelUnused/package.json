@@ -1,0 +1,5 @@
+{
+  "name": "reexportbarrelunused",
+  "private": true,
+  "type": "module"
+}
