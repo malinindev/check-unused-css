@@ -284,6 +284,66 @@ export * as again from './Card.module.css';`
       ]);
     });
 
+    test('follows an import of a path with a space in it', async () => {
+      createFile('Design System/Card.module.css', '.card {}');
+      createFile(
+        'Design System/index.ts',
+        `export { default as cardStyles } from './Card.module.css';`
+      );
+      createFile(
+        'Design System/A.tsx',
+        `import { cardStyles } from './index';`
+      );
+      createFile(
+        'Page.tsx',
+        `import { cardStyles as p } from './Design System';`
+      );
+
+      const found = await importers('Design System/Card.module.css');
+      expect(found).toHaveLength(2);
+      expect(found).toEqual(
+        expect.arrayContaining([
+          { file: 'Design System/A.tsx', importName: 'cardStyles' },
+          { file: 'Page.tsx', importName: 'p' },
+        ])
+      );
+    });
+
+    test.each([
+      ['main', { main: 'components/Card/index.ts' }],
+      ['exports', { exports: { '.': './components/Card/index.ts' } }],
+    ])('keeps a package entry point (%s) ignored: other packages may import it', async (_label, fields) => {
+      createFile('package.json', JSON.stringify({ name: 'ui', ...fields }));
+      barrel();
+      createFile('Page.tsx', `import { cardStyles } from './components/Card';`);
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('reads the barrel and each of its importers once more, however many names it re-exports', async () => {
+      createFile('components/Card/Card.module.css', '.card {}');
+      createFile(
+        'components/Card/index.ts',
+        `export { default as a, default as b, default as c } from './Card.module.css';`
+      );
+      createFile('A.tsx', `import { a, b } from './components/Card';`);
+      createFile('B.tsx', `import { c } from './components/Card';`);
+      readSpy = spyOn(fs, 'readFileSync');
+
+      await buildCssImportIndex(testDir);
+
+      expect(
+        ['components/Card/index.ts', 'A.tsx', 'B.tsx'].map((file) => ({
+          file,
+          reads: countReads(readSpy as Mock<typeof fs.readFileSync>, file),
+        }))
+      ).toEqual([
+        { file: 'components/Card/index.ts', reads: 2 },
+        { file: 'A.tsx', reads: 2 },
+        { file: 'B.tsx', reads: 2 },
+      ]);
+    });
+
     const reExportEntry = {
       file: 'components/Card/index.ts',
       reExport: { exportedName: 'cardStyles', line: 1, column: 10 },

@@ -84,7 +84,7 @@ const siteLocator = (
   };
 };
 
-const staticSpecifier = (source: TSESTree.Expression): string | null => {
+export const staticSpecifier = (source: TSESTree.Expression): string | null => {
   if (source.type === 'Literal' && typeof source.value === 'string') {
     return source.value;
   }
@@ -144,8 +144,9 @@ const matchCssReExports = (content: string): IndexedImport[] => {
   });
 };
 
-const nameOf = (node: TSESTree.Identifier | TSESTree.StringLiteral): string =>
-  node.type === 'Identifier' ? node.name : node.value;
+export const nameOf = (
+  node: TSESTree.Identifier | TSESTree.StringLiteral
+): string => (node.type === 'Identifier' ? node.name : node.value);
 
 const toReExport = (
   node: TSESTree.Node,
