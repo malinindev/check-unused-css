@@ -23,5 +23,8 @@
     "types": ["node", "@types/bun"]
   },
   "include": ["src/**/*", "src/**/*.css"],
-  "exclude": ["src/__tests__/withError/UnparseableJsx/**"]
+  "exclude": [
+    "src/__tests__/withError/UnparseableJsx/**",
+    "src/__tests__/falsePositives/ReExportBarrelAlias/**"
+  ]
 }

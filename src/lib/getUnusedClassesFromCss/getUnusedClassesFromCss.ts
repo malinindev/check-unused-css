@@ -103,6 +103,20 @@ export const getUnusedClassesFromCss = async ({
       };
     }
 
+    // A re-export left in the index is one whose importers the tool can't
+    // follow (see `followReExports`), so ignore the module like any other
+    // hand-off (#114).
+    if ('reExport' in importingFileData) {
+      return {
+        file: cssFile,
+        status: 'ignoredPassedToFunction',
+        sourceFile: importingFileData.file,
+        reExport: importingFileData.reExport.exportedName,
+        line: importingFileData.reExport.line,
+        column: importingFileData.reExport.column,
+      };
+    }
+
     // The whole module handed on (to a function, a prop, a `let`) → we
     // can't tell which classes it uses, so ignore the module (one hand-off in
     // any file is enough).

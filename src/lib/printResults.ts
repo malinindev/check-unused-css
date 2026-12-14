@@ -108,7 +108,9 @@ export const printResults = (
       const reason =
         'dynamicImport' in result
           ? '`import()` (dynamic import) loads the whole module'
-          : `\`${result.importName}\` (whole module) passed to a function or other code`;
+          : 'reExport' in result
+            ? `\`${result.reExport}\` (re-export) passes the whole module on`
+            : `\`${result.importName}\` (whole module) passed to a function or other code`;
       console.log(
         `  ${COLORS.cyan}${result.sourceFile}:${result.line}:${result.column}${COLORS.reset} - ` +
           `${color}${reason}${COLORS.reset}`

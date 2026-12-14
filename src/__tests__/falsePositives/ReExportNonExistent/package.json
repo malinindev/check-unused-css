@@ -1,0 +1,5 @@
+{
+  "name": "reexportnonexistent",
+  "private": true,
+  "type": "module"
+}
