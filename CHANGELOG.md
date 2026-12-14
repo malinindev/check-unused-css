@@ -1,5 +1,14 @@
 # check-unused-css
 
+## 0.5.8
+
+### Patch Changes
+
+- 6a94602: Ignore a CSS module, with a warning (an error under `--no-dynamic`), when a source file loads it with a dynamic `import('./x.module.css')` (#113). The tool can't follow which classes are read from the loaded module, so before, those classes were reported as unused and `--remove` deleted them, and a module loaded only this way was reported as not imported.
+- 58409d0: Follow a CSS module re-exported from a barrel, as in `export { default as cardStyles } from './Card.module.css'` (#114). Files that import `cardStyles` from the barrel (by a relative path, a tsconfig alias or a directory index) now count as importers of the module, so classes read through the re-export are no longer reported as unused or deleted by `--remove`, and a module that is only re-exported is no longer reported as not imported. When the barrel's importers can't be followed (a namespace import, a re-export of the name, `import()` or `require` of the barrel), when no file imports the name, or when the barrel belongs to a package whose package.json declares entry points (other packages may import it), the module is ignored with a warning instead (an error under `--no-dynamic`).
+- 4e41a85: Match uses of a CSS module by its import binding, not by name (#116). A local variable or parameter named like the import, such as `(styles: string[]) => styles.join(' ')`, is no longer read as the module, so its method calls are not reported as non-existent classes and handing it on no longer ignores the module. The check that skips files with dynamic keys (`styles[key]`) now reads the syntax tree too, so text in comments and strings no longer counts as a dynamic key and `styles?.[key]` does. This adds a dependency on `@typescript-eslint/scope-manager`.
+- cafd2a9: Follow a top-level `const` alias of a CSS module, such as `const styles = rawStyles as { title: string }` (#115). Reads through the alias now count as reads of the module, and handing the alias on still ignores the module. Before, the alias itself counted as handing the module on, so the whole module was ignored and its unused classes were never reported. The same applies to `satisfies`, `!`, parentheses and a plain `const styles = rawStyles`. A `let` or `var` alias, an exported alias, destructuring, an alias inside a function and an alias whose name is declared again elsewhere in the file still ignore the module.
+
 ## 0.5.7
 
 ### Patch Changes
