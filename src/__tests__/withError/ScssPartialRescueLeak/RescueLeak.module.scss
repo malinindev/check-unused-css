@@ -1,0 +1,7 @@
+@use 'item';
+
+.item {
+  &-active {
+    color: blue;
+  }
+}

@@ -1,0 +1,6 @@
+@use 'buttons';
+
+.primary {
+  @extend .btnBase;
+  color: blue;
+}

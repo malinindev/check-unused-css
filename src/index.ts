@@ -267,8 +267,8 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
   const { args } = ctx;
   const perFile = collectUnusedForRemoval(ctx);
   const plan = buildChangePlan({ perFile });
-  // `--remove` never edits a Sass partial: other modules may load it, so its
-  // unread classes are listed for manual review instead (#117).
+  // `--remove` doesn't delete classes that modules get from a Sass partial:
+  // other modules may load it, so they are listed for manual review (#117).
   const partialClassResults = withUnusedPartialClasses(ctx.results);
   const partialClassesToReview = partialClassResults.reduce(
     (sum, result) => sum + result.unusedPartialClasses.length,

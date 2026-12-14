@@ -58,6 +58,8 @@ export type ScssLoadKind = 'use' | 'forward' | 'import';
 export type ScssImport = {
   path: string;
   kind: ScssLoadKind;
+  /** The line of the directive, to honor ignore comments. */
+  line: number;
 };
 
 export const extractScssImports = (cssContent: string): ScssImport[] => {
@@ -73,13 +75,14 @@ export const extractScssImports = (cssContent: string): ScssImport[] => {
 
   root.walkAtRules((atRule) => {
     const name = atRule.name.toLowerCase();
+    const line = atRule.source?.start?.line ?? 0;
 
     if (name === 'use' || name === 'forward') {
       // `@use`/`@forward` take exactly one module URL, optionally followed by
       // `as …`, `with (…)`, `show …` or `hide …` — all irrelevant here.
       const match = atRule.params.match(LEADING_QUOTED_STRING);
       if (match?.[1]) {
-        imports.push({ path: match[1], kind: name });
+        imports.push({ path: match[1], kind: name, line });
       }
       return;
     }
@@ -89,7 +92,7 @@ export const extractScssImports = (cssContent: string): ScssImport[] => {
       for (const segment of atRule.params.split(',')) {
         const spec = isSassImportSpec(segment);
         if (spec) {
-          imports.push({ path: spec, kind: 'import' });
+          imports.push({ path: spec, kind: 'import', line });
         }
       }
     }

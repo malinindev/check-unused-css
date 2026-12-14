@@ -128,7 +128,8 @@ const printFileWarnings = (
 
 /**
  * Lists the unread classes modules get from Sass partials (`--check-partials`).
- * `--remove` never edits a partial, since other modules may load it (#117).
+ * `--remove` doesn't delete them, since other modules may load the partial
+ * (#117).
  */
 export const printPartialClassesToReview = (
   results: ResultWithPartialClasses[],

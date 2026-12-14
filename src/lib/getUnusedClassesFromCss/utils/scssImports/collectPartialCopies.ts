@@ -1,10 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
+import { parseIgnoreComments } from '../../../../utils/parseIgnoreComments.js';
 import {
   type ClassAncestry,
   type CssClassInfo,
+  extractComposedClassesFromContent,
   extractCssClassAncestry,
   extractEmittedCssClassesWithLocations,
+  extractExtendedClasses,
 } from '../extractCssClasses/index.js';
 import {
   extractScssImports,
@@ -17,10 +20,17 @@ export type PartialCopy = {
   file: string;
   /** The directive that loaded the partial on the shortest route to it. */
   loadedWith: ScssLoadKind;
+  /** Absolute path of the file with that directive: the module or a partial. */
+  loadedFrom: string;
   /** The partial's classes that Sass puts into the module's output. */
   classes: CssClassInfo[];
-  /** The partial's own `&-suffix` ancestry, to rescue a parent of a used child. */
+  /**
+   * The `&-suffix` ancestry of those classes, to rescue the parent of a used
+   * child within this partial.
+   */
   ancestry: ClassAncestry;
+  /** Classes the partial uses through `composes:` or `@extend`. */
+  usedClasses: string[];
 };
 
 const SASS_EXTENSIONS = new Set(['.scss', '.sass']);
@@ -33,7 +43,9 @@ const SASS_EXTENSIONS = new Set(['.scss', '.sass']);
  * The walk is breadth-first, so a partial reached by several routes is listed
  * once with the directive on its shortest route. It follows the same edges as
  * `collectPartialNames`, which reports a partial that fails to parse, so this
- * walk skips such a partial without a second warning.
+ * walk skips such a partial without a second warning. A file-level ignore
+ * comment in the module or a partial, or a next-line one above a directive,
+ * stops the walk there.
  */
 export const collectPartialCopies = (cssFilePath: string): PartialCopy[] => {
   // A plain `.css` module can't load Sass partials (see `collectPartialNames`).
@@ -49,18 +61,37 @@ export const collectPartialCopies = (cssFilePath: string): PartialCopy[] => {
   }
 
   const visited = new Set<string>([path.resolve(cssFilePath)]);
-  const queue: Array<{ file: string; loadedWith: ScssLoadKind }> = [];
-  const enqueueImportsFrom = (content: string, fromDir: string): void => {
+  const queue: Array<{
+    file: string;
+    loadedWith: ScssLoadKind;
+    loadedFrom: string;
+  }> = [];
+  const enqueueImportsFrom = (content: string, fromFile: string): void => {
+    const { isFileIgnored, ignoredLines } = parseIgnoreComments(content);
+    if (isFileIgnored) {
+      return;
+    }
+
     for (const scssImport of extractScssImports(content)) {
-      const resolved = resolveScssImport(scssImport.path, fromDir);
+      if (ignoredLines.has(scssImport.line)) {
+        continue;
+      }
+      const resolved = resolveScssImport(
+        scssImport.path,
+        path.dirname(fromFile)
+      );
       if (resolved && !visited.has(resolved)) {
         visited.add(resolved);
-        queue.push({ file: resolved, loadedWith: scssImport.kind });
+        queue.push({
+          file: resolved,
+          loadedWith: scssImport.kind,
+          loadedFrom: fromFile,
+        });
       }
     }
   };
 
-  enqueueImportsFrom(cssContent, path.dirname(cssFilePath));
+  enqueueImportsFrom(cssContent, path.resolve(cssFilePath));
 
   const copies: PartialCopy[] = [];
 
@@ -79,17 +110,29 @@ export const collectPartialCopies = (cssFilePath: string): PartialCopy[] => {
     }
 
     try {
+      const classes = extractEmittedCssClassesWithLocations(partialContent);
+      const classNames = new Set(classes.map((info) => info.className));
+      // A child the partial doesn't output (one inside a mixin, say) must not
+      // rescue the partial's parent when the module reads a class of that name.
+      const ancestry: ClassAncestry = new Map(
+        [...extractCssClassAncestry(partialContent)].filter(([child]) =>
+          classNames.has(child)
+        )
+      );
       copies.push({
-        file: entry.file,
-        loadedWith: entry.loadedWith,
-        classes: extractEmittedCssClassesWithLocations(partialContent),
-        ancestry: extractCssClassAncestry(partialContent),
+        ...entry,
+        classes,
+        ancestry,
+        usedClasses: [
+          ...extractComposedClassesFromContent(partialContent),
+          ...extractExtendedClasses(partialContent),
+        ],
       });
     } catch {
       // `collectPartialNames` already warned about this partial.
     }
 
-    enqueueImportsFrom(partialContent, path.dirname(entry.file));
+    enqueueImportsFrom(partialContent, entry.file);
   }
 
   return copies;

@@ -2,7 +2,7 @@ import { describe, expect, test } from 'bun:test';
 import { runCheckUnusedCss } from './runCheckUnusedCss.js';
 
 /**
- * Issue #117: Sass copies every rule of a `@use`d partial into each module
+ * Issue #117: Sass copies the rules of a `@use`d partial into each module
  * that loads it, scoped like the module's own classes. With
  * `--check-partials`, a copy that the module's importers never read is
  * reported, pointing at the partial's line.
@@ -91,7 +91,7 @@ describe('--check-partials reports unread copies of partial classes', () => {
     expect(result.stdout).not.toMatch(mentions('body'));
   });
 
-  test('rules that @use does not emit are not reported', () => {
+  test('rules that the load does not output, or that depend on Sass values, are not reported', () => {
     const result = run('withError/ScssPartialNotEmitted');
 
     expect(result.exitCode).toBe(1);
@@ -144,7 +144,7 @@ describe('--check-partials reports unread copies of partial classes', () => {
         '9:1',
         'legacyLink',
         'Forward.module.scss',
-        'forward'
+        'forward in styles/_index.scss'
       )
     );
     expect(result.stdout).not.toMatch(mentions('button'));
@@ -180,6 +180,24 @@ describe('--check-partials reports unread copies of partial classes', () => {
 
     expect(result.exitCode).toBe(0);
     expect(result.stdout).not.toMatch(mentions('unreadHelper'));
+  });
+
+  test("a parent rescued by the module's own nesting does not cover the partial copy", () => {
+    const result = run('withError/ScssPartialRescueLeak');
+
+    expect(result.exitCode).toBe(1);
+    expect(result.stdout).toMatch(
+      partialLine('_item.scss', '1:1', 'item', 'RescueLeak.module.scss', 'use')
+    );
+    expect(result.stdout).not.toMatch(/^\s+RescueLeak\.module\.scss:/m);
+  });
+
+  test('a partial class that is @extend-ed or composed is not reported', () => {
+    const result = run('noError/ScssPartialExtend');
+
+    expect(result.exitCode).toBe(0);
+    expect(result.stdout).not.toMatch(mentions('btnBase'));
+    expect(result.stdout).not.toMatch(mentions('base'));
   });
 
   test('the flag does not change the non-existent class check', () => {

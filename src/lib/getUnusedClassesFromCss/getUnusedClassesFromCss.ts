@@ -17,6 +17,7 @@ import {
   extractComposedClassesFromContent,
   extractCssClassAncestry,
   extractCssClassesWithLocations,
+  extractExtendedClasses,
 } from './utils/extractCssClasses/index.js';
 import { extractUsedClasses } from './utils/extractUsedClasses.js';
 import {
@@ -50,12 +51,11 @@ export const getUnusedClassesFromCss = async ({
   const cssClasses = cssClassesWithLocations.map((info) => info.className);
   const ancestry: ClassAncestry = extractCssClassAncestry(cssContent);
 
-  // Sass gives the module its own scoped copy of every rule of a loaded
+  // Sass gives the module its own scoped copy of the rules of a loaded
   // partial, so with `--check-partials` those classes are candidates too, each
   // reported at the partial's line (#117).
-  const partialCopies = checkPartials
-    ? collectPartialCopies(path.join(srcDir, cssFile))
-    : [];
+  const cssFilePath = path.join(srcDir, cssFile);
+  const partialCopies = checkPartials ? collectPartialCopies(cssFilePath) : [];
   const candidateClasses = [
     ...new Set([
       ...cssClasses,
@@ -72,6 +72,14 @@ export const getUnusedClassesFromCss = async ({
   // A class used only via `composes:` (never read in code) still counts as
   // used — seed it so it isn't reported as unused.
   const composedClasses = extractComposedClassesFromContent(cssContent);
+  // With `--check-partials`, so is a class that the module or a partial
+  // `@extend`s (the build fails without it), or that a partial composes.
+  const sassUsedClasses = checkPartials
+    ? [
+        ...extractExtendedClasses(cssContent),
+        ...partialCopies.flatMap((copy) => copy.usedClasses),
+      ]
+    : [];
 
   const importingFilesData = await findFilesImportingCssModule(
     cssFile,
@@ -92,9 +100,13 @@ export const getUnusedClassesFromCss = async ({
   // unused (issue #90). With it, both copies are checked like any other class.
   const partialClasses = checkPartials
     ? []
-    : collectPartialClasses(path.join(srcDir, cssFile));
+    : collectPartialClasses(cssFilePath);
 
-  const usedClasses = new Set<string>([...composedClasses, ...partialClasses]);
+  const usedClasses = new Set<string>([
+    ...composedClasses,
+    ...sassUsedClasses,
+    ...partialClasses,
+  ]);
   const allAccesses: ClassAccess[] = [];
 
   for (const importingFileData of importingFilesData) {
@@ -223,6 +235,9 @@ export const getUnusedClassesFromCss = async ({
 
   // A used child keeps its ampersand-family parent from looking unused. Runs
   // after every "used" signal (static, literal, dynamic coverage) is merged in.
+  // The partial copies start from the classes used before this rescue, so a
+  // parent rescued by the module's own nesting doesn't count for them.
+  const usedBeforeRescue = new Set(usedClasses);
   rescueUsedAncestors(usedClasses, ancestry);
 
   const unusedClasses: string[] = [];
@@ -237,7 +252,7 @@ export const getUnusedClassesFromCss = async ({
   // partial that nests them.
   const unusedPartialClasses: UnusedPartialClassUsage[] = [];
   for (const copy of partialCopies) {
-    const usedInCopy = new Set(usedClasses);
+    const usedInCopy = new Set(usedBeforeRescue);
     rescueUsedAncestors(usedInCopy, copy.ancestry);
     for (const info of copy.classes) {
       if (!usedInCopy.has(info.className)) {
@@ -245,6 +260,9 @@ export const getUnusedClassesFromCss = async ({
           ...info,
           partialFile: path.relative(srcDir, copy.file),
           loadedWith: copy.loadedWith,
+          ...(copy.loadedFrom === path.resolve(cssFilePath)
+            ? {}
+            : { loadedFrom: path.relative(srcDir, copy.loadedFrom) }),
         });
       }
     }

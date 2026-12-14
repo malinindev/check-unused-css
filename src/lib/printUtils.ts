@@ -45,7 +45,9 @@ export const withUnusedPartialClasses = (
 /**
  * One line per unread partial class per module, located at the partial's
  * rule, which is where the fix goes: `_helpers.scss:5:1 - .showOnMobile (in
- * Card.module.scss, loaded with @use)`.
+ * Card.module.scss, loaded with @use)`. A partial loaded through another one
+ * names that one: `(in Card.module.scss, loaded with @forward in
+ * styles/_index.scss)`.
  */
 export const printPartialClassLines = (
   results: ResultWithPartialClasses[],
@@ -56,7 +58,7 @@ export const printPartialClassLines = (
     for (const usage of result.unusedPartialClasses) {
       write(
         `${formatLocationLine(usage.partialFile, usage.line, usage.column, usage.className, color)} ` +
-          `(in ${result.file}, loaded with @${usage.loadedWith})`
+          `(in ${result.file}, loaded with @${usage.loadedWith}${usage.loadedFrom ? ` in ${usage.loadedFrom}` : ''})`
       );
     }
     write('');

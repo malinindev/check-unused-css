@@ -139,10 +139,10 @@ export const extractCssClassesWithLocations = (
   cssContent: string
 ): CssClassInfo[] => collectClassLocations(cssContent, () => true);
 
-// Sass emits nothing at the place these are written: a mixin or function body
-// runs only where it is called, and a control-flow body depends on values the
-// tool does not evaluate.
-const NOT_EMITTED_AT_RULES = new Set([
+// Sass emits nothing at the place a mixin or function body is written: it runs
+// only where it is called. A control-flow body depends on values the tool does
+// not evaluate, so its rules are left out too rather than guessed.
+const SKIPPED_AT_RULES = new Set([
   'mixin',
   'function',
   'if',
@@ -158,26 +158,39 @@ const PLACEHOLDER_REGEX = /(?:^|[\s>+~(&])%-?[_a-zA-Z]/;
 const isPlaceholderOnly = (rule: Rule): boolean =>
   rule.selectors.every((selector) => PLACEHOLDER_REGEX.test(selector));
 
-// Sass drops a rule with nothing in it. `@include` and `@extend` may put
-// declarations or the selector into the output, so they count as content.
-const hasOutput = (rule: Rule): boolean => {
-  let found = false;
-  rule.walk((node) => {
-    if (
-      node.type === 'decl' ||
-      (node.type === 'atrule' &&
-        (node.name === 'include' || node.name === 'extend'))
-    ) {
-      found = true;
-      return false;
+/**
+ * Whether Sass outputs anything under this selector. Sass drops a rule with
+ * nothing in it. A `$variable` is not output, and `@at-root` moves its rules
+ * out from under the selector. `@include` and `@extend` may put declarations
+ * or the selector into the output, so they count.
+ */
+const hasOutput = (container: Container): boolean =>
+  (container.nodes ?? []).some((node) => {
+    if (node.type === 'decl') {
+      return !node.prop.startsWith('$');
     }
-    return undefined;
+    if (node.type === 'rule') {
+      return !isPlaceholderOnly(node) && hasOutput(node);
+    }
+    if (node.type === 'atrule') {
+      const name = node.name.toLowerCase();
+      if (name === 'include' || name === 'extend') {
+        return true;
+      }
+      if (name === 'at-root' || SKIPPED_AT_RULES.has(name)) {
+        return false;
+      }
+      return hasOutput(node);
+    }
+    return false;
   });
-  return found;
-};
 
 const isEmitted = (node: ClassNode): boolean => {
   if (node.type === 'rule' && (isPlaceholderOnly(node) || !hasOutput(node))) {
+    return false;
+  }
+  // A selector-bearing at-rule with a body, like `@at-root .x { … }`.
+  if (node.type === 'atrule' && node.nodes && !hasOutput(node)) {
     return false;
   }
 
@@ -185,7 +198,7 @@ const isEmitted = (node: ClassNode): boolean => {
   for (; parent; parent = parent.parent) {
     if (
       parent.type === 'atrule' &&
-      NOT_EMITTED_AT_RULES.has((parent as AtRule).name.toLowerCase())
+      SKIPPED_AT_RULES.has((parent as AtRule).name.toLowerCase())
     ) {
       return false;
     }
@@ -198,10 +211,11 @@ const isEmitted = (node: ClassNode): boolean => {
 };
 
 /**
- * Like `extractCssClassesWithLocations`, but only the classes of rules Sass
- * puts into the output where the file is loaded: rules inside a mixin,
- * function, `@if`/`@each`/`@for`/`@while` or `%placeholder`, and empty rules,
- * are left out (#117).
+ * Like `extractCssClassesWithLocations`, but only the classes of rules that
+ * Sass outputs where the file is loaded (#117). Rules inside a mixin, function
+ * or `%placeholder` and rules with no output are left out. So are rules inside
+ * `@if`/`@each`/`@for`/`@while`, whose output depends on values the tool does
+ * not evaluate.
  */
 export const extractEmittedCssClassesWithLocations = (
   cssContent: string

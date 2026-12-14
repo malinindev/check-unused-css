@@ -210,7 +210,7 @@ export const printResults = (
     );
 
     console.log(
-      `${COLORS.cyan}Tip:${COLORS.reset} each module that loads a partial gets its own copy of the partial's rules. Delete a class that no module reads from the partial, or move it into the module that reads it. ${COLORS.cyan}--remove${COLORS.reset} never edits partials.\n`
+      `${COLORS.cyan}Tip:${COLORS.reset} each module that loads a partial gets its own copy of the partial's rules. Delete a class that no module reads from the partial, or move it into the module that reads it. ${COLORS.cyan}--remove${COLORS.reset} doesn't delete these.\n`
     );
   }
 

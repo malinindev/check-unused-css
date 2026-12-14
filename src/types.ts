@@ -12,6 +12,11 @@ export type UnusedPartialClassUsage = UnusedClassUsage & {
   /** The partial, relative to the source directory, like `file`. */
   partialFile: string;
   loadedWith: 'use' | 'forward' | 'import';
+  /**
+   * The partial with the directive, relative to the source directory, when
+   * the module loads the partial through another partial.
+   */
+  loadedFrom?: string;
 };
 
 export type UnusedClassResultWithClasses = {
