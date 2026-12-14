@@ -17,9 +17,8 @@ export type ResolveContext = {
   isSrcDirProjectRoot: boolean;
 };
 
-// Characters a module specifier does not hold, at least in code worth
-// following; a segment with one of them is code between two strings.
-const NOT_IN_SPECIFIER = /[;={}<>\n]/;
+// Longer pieces are code between two strings, not a path.
+const MAX_SPECIFIER_LENGTH = 300;
 const QUOTES = ["'", '"', '`'];
 
 /**
@@ -38,7 +37,7 @@ export const extractModuleSpecifiers = (content: string): string[] => {
       const parts = line.split(quote);
       for (let i = 1; i < parts.length - 1; i++) {
         const part = parts[i];
-        if (part && part.length <= 300 && !NOT_IN_SPECIFIER.test(part)) {
+        if (part && part.length <= MAX_SPECIFIER_LENGTH) {
           strings.add(part);
         }
       }

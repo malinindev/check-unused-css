@@ -374,6 +374,22 @@ export * as again from './Card.module.css';`
       expect(await importers()).toEqual([reExportEntry]);
     });
 
+    test.each([
+      ['braces', 'routes/{-$lang}'],
+      ['a semicolon and an equals sign', 'a;b=c'],
+    ])('follows an import of a path with %s in it', async (_label, dir) => {
+      createFile(`${dir}/Card.module.css`, '.card {}');
+      createFile(
+        `${dir}/index.ts`,
+        `export { default as cardStyles } from './Card.module.css';`
+      );
+      createFile('Page.tsx', `import { cardStyles } from './${dir}';`);
+
+      expect(await importers(`${dir}/Card.module.css`)).toEqual([
+        { file: 'Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
     const reExportEntry = {
       file: 'components/Card/index.ts',
       reExport: { exportedName: 'cardStyles', line: 1, column: 10 },
