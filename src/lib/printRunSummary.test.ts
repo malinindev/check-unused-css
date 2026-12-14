@@ -47,6 +47,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: true,
     });
     expect(lines).toEqual(['No changes written.']);
@@ -61,6 +62,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines).toEqual(['Nothing to remove.']);
@@ -75,6 +77,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines[0]).toBe('Done · 2 files modified · 3 rules removed');
@@ -89,6 +92,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines[0]).toBe('Done · 1 file modified · 1 rule removed');
@@ -103,6 +107,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(activity.some((l) => l.startsWith('Heads up:'))).toBe(true);
@@ -115,6 +120,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: true,
     });
     expect(declined.some((l) => l.includes('Heads up'))).toBe(false);
@@ -127,6 +133,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [mkWarn('/virtual/a.scss', '.wrapper .unused', 12)],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(warnOnly.some((l) => l.includes('Heads up'))).toBe(false);
@@ -139,6 +146,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(nothing.some((l) => l.includes('Heads up'))).toBe(false);
@@ -153,6 +161,7 @@ describe('printRunSummary', () => {
       filesEmptied: 1,
       filesSkipped: [],
       warnings: [mkWarn('/virtual/a.scss', '.wrapper .unused', 12)],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines[0]).toBe(
@@ -172,6 +181,7 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [],
       warnings: [mkWarn('/virtual/a.scss', '.wrapper .unused', 12)],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines).toEqual(['No automatic changes — see Manual review above.']);
@@ -186,9 +196,25 @@ describe('printRunSummary', () => {
       filesEmptied: 0,
       filesSkipped: [{ file: '/virtual/bad.scss', reason: 'EACCES' }],
       warnings: [],
+      partialClassesToReview: 0,
       declinedByUser: false,
     });
     expect(lines.some((l) => l.includes('Skipped:'))).toBe(true);
     expect(lines.some((l) => l.includes('bad.scss — EACCES'))).toBe(true);
+  });
+
+  test('partial classes to review only: points at manual review, no "Nothing to remove" (#117)', () => {
+    const lines = capture({
+      mode: 'remove',
+      filesModified: 0,
+      rulesRemoved: 0,
+      selectorsStripped: 0,
+      filesEmptied: 0,
+      filesSkipped: [],
+      warnings: [],
+      partialClassesToReview: 2,
+      declinedByUser: false,
+    });
+    expect(lines).toEqual(['No automatic changes — see Manual review above.']);
   });
 });

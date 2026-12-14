@@ -18,9 +18,13 @@ import {
   buildCssImportIndex,
   type CssImportIndex,
 } from './lib/getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
-import { printChangePlan } from './lib/printChangePlan.js';
+import {
+  printChangePlan,
+  printPartialClassesToReview,
+} from './lib/printChangePlan.js';
 import { printResults } from './lib/printResults.js';
 import { printRunSummary } from './lib/printRunSummary.js';
+import { withUnusedPartialClasses } from './lib/printUtils.js';
 import type { Args, CssAnalysisResult } from './types.js';
 import { confirmPrompt } from './utils/confirmPrompt.js';
 import { getArgs } from './utils/getArgs.js';
@@ -110,6 +114,7 @@ const runAnalysis = async (): Promise<AnalysisContext> => {
       cssFile: relativeCssFile,
       srcDir,
       cssImportIndex,
+      checkPartials: args.checkPartials,
     });
 
     const nonExistentResult = await getNonExistentClassesFromCss({
@@ -135,7 +140,10 @@ const reportMode = (ctx: AnalysisContext): never => {
   printResults(results, args.noDynamic);
 
   const hasUnusedClasses = results.some(
-    (result) => result.status === 'correct' && result.unusedClasses.length > 0
+    (result) =>
+      result.status === 'correct' &&
+      (result.unusedClasses.length > 0 ||
+        (result.unusedPartialClasses?.length ?? 0) > 0)
   );
 
   const hasNotImportedModules = results.some(
@@ -206,7 +214,8 @@ const collectUnusedForRemoval = (ctx: AnalysisContext): UnusedForRemoval[] => {
 const buildSummary = (
   plan: ChangePlan,
   editResults: ReturnType<typeof applyChangePlan>,
-  declinedByUser: boolean
+  declinedByUser: boolean,
+  partialClassesToReview: number
 ): RunSummary => {
   const warnings: Array<Extract<Candidate, { kind: 'warn' }>> = [];
   for (const fp of plan.files) {
@@ -242,6 +251,7 @@ const buildSummary = (
     filesEmptied: editResults.filter((r) => r.emptied).length,
     filesSkipped,
     warnings,
+    partialClassesToReview,
     declinedByUser,
   };
 };
@@ -257,6 +267,18 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
   const { args } = ctx;
   const perFile = collectUnusedForRemoval(ctx);
   const plan = buildChangePlan({ perFile });
+  // `--remove` doesn't delete classes that modules get from a Sass partial:
+  // other modules may load it, so they are listed for manual review (#117).
+  const partialClassResults = withUnusedPartialClasses(ctx.results);
+  const partialClassesToReview = partialClassResults.reduce(
+    (sum, result) => sum + result.unusedPartialClasses.length,
+    0
+  );
+  const summaryOf = (
+    editResults: ReturnType<typeof applyChangePlan>,
+    declinedByUser: boolean
+  ): RunSummary =>
+    buildSummary(plan, editResults, declinedByUser, partialClassesToReview);
 
   // Parse errors and internal errors must never exit clean — both indicate
   // input/code we couldn't process, which CI should catch. Any cleaner signal
@@ -266,19 +288,22 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
   const exitOr = (fallback: number): number =>
     hasBlockingErrors ? EXIT_CODES.REPORT_ISSUES : fallback;
 
-  if (!planHasAnyActivity(plan)) {
+  if (!planHasAnyActivity(plan) && partialClassesToReview === 0) {
     console.log(`${COLORS.green}Nothing to remove.${COLORS.reset}`);
     process.exit(EXIT_CODES.OK);
   }
 
-  printChangePlan(plan);
+  if (planHasAnyActivity(plan)) {
+    printChangePlan(plan);
+  }
+  printPartialClassesToReview(partialClassResults, ctx.srcDir);
 
   const hasWritableEdits = plan.files.some((fp) => fp.edits.length > 0);
 
   if (!hasWritableEdits) {
     // Only warnings / parse errors — nothing to write. Parse errors surface
     // via buildSummary.filesSkipped + a non-zero exit so CI catches them.
-    printRunSummary(buildSummary(plan, [], false));
+    printRunSummary(summaryOf([], false));
     process.exit(exitOr(EXIT_CODES.OK));
   }
 
@@ -291,7 +316,7 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
     }
     const accepted = await confirmPrompt('Apply these changes? [y/N] ');
     if (!accepted) {
-      printRunSummary(buildSummary(plan, [], true));
+      printRunSummary(summaryOf([], true));
       // DECLINED is the primary signal (user action), but parse errors take
       // precedence so CI doesn't treat a decline-during-broken-input as clean.
       process.exit(exitOr(EXIT_CODES.DECLINED));
@@ -299,7 +324,7 @@ const removeMode = async (ctx: AnalysisContext): Promise<never> => {
   }
 
   const editResults = applyChangePlan(plan);
-  printRunSummary(buildSummary(plan, editResults, false));
+  printRunSummary(summaryOf(editResults, false));
 
   const anyFailed = editResults.some((r) => r.status === 'failed');
   process.exit(anyFailed ? EXIT_CODES.REPORT_ISSUES : exitOr(EXIT_CODES.OK));

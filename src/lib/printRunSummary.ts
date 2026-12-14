@@ -40,9 +40,12 @@ export const printRunSummary = (
     write(
       `${COLORS.yellow}Heads up:${COLORS.reset} double-check every removal — this operation rewrites your source files and can drop rules that were only referenced dynamically.`
     );
-  } else if (summary.warnings.length > 0) {
-    // Manual-review rules were already printed by printChangePlan as part of
-    // the preview; don't repeat them here. Just tell the user nothing was
+  } else if (
+    summary.warnings.length > 0 ||
+    summary.partialClassesToReview > 0
+  ) {
+    // Manual-review rules (and partial classes) were already printed as part
+    // of the preview; don't repeat them here. Just tell the user nothing was
     // written and point back to the preview.
     write(
       `${COLORS.yellow}No automatic changes — see Manual review above.${COLORS.reset}`

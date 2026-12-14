@@ -1,0 +1,61 @@
+$gap: 8px;
+
+@mixin card {
+  .inMixin {
+    color: red;
+  }
+}
+
+@mixin mobile {
+  @media (max-width: 600px) {
+    @content;
+  }
+}
+
+@function double($value) {
+  @return $value * 2;
+}
+
+%placeholder {
+  color: red;
+
+  .inPlaceholder {
+    color: blue;
+  }
+}
+
+@if $gap > 100px {
+  .inIf {
+    color: red;
+  }
+}
+
+@each $size in sm, md {
+  .inEach {
+    color: red;
+  }
+}
+
+.empty {
+}
+
+/* check-unused-css-disable-next-line */
+.ignoredInPartial {
+  color: red;
+}
+
+@media (max-width: 600px) {
+  .inMedia {
+    color: red;
+  }
+}
+
+@include mobile {
+  .inInclude {
+    color: red;
+  }
+}
+
+.withInclude {
+  @include card;
+}

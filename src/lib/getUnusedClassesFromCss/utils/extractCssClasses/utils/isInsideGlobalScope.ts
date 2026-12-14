@@ -1,5 +1,5 @@
 import type { AstRule, AstSelector } from 'css-selector-parser';
-import type { Container, Document, Rule } from 'postcss';
+import type { AtRule, Container, Document, Rule } from 'postcss';
 import { clearGlobalSelectors } from './clearGlobalSelectors.js';
 import {
   isGlobalSwitchItem,
@@ -94,8 +94,8 @@ const selectorSwitchScope = (selector: string): SwitchScope => {
  * test, but a non-`rule` ancestor must not end the walk or the `.g` above would
  * be missed.
  */
-export const isInsideGlobalScope = (rule: Rule): boolean => {
-  let parent: Container | Document | undefined = rule.parent;
+export const isInsideGlobalScope = (node: Rule | AtRule): boolean => {
+  let parent: Container | Document | undefined = node.parent;
 
   while (parent) {
     if (parent.type === 'rule') {

@@ -1,0 +1,12 @@
+.btnBase {
+  padding: 4px;
+}
+
+.base {
+  margin: 0;
+}
+
+.btn {
+  composes: base;
+  color: red;
+}

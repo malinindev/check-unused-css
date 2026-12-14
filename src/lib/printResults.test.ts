@@ -117,6 +117,54 @@ describe('printResults', () => {
     });
   });
 
+  describe('when unread partial classes found (#117)', () => {
+    const partialResult: CssAnalysisResult = {
+      file: 'Card.module.scss',
+      unusedClasses: [],
+      unusedPartialClasses: [
+        {
+          className: 'showOnMobile',
+          line: 5,
+          column: 1,
+          partialFile: '_helpers.scss',
+          loadedWith: 'use',
+        },
+      ],
+      status: 'correct',
+    };
+
+    test('prints each class at the partial line, with the module and directive', () => {
+      printResults([partialResult]);
+
+      expect(consoleErrorSpy).toHaveBeenCalledWith(
+        `${COLORS.red}Found 1 classes that CSS modules get from Sass partials but never use:${COLORS.reset}\n`
+      );
+      expect(consoleLogSpy).toHaveBeenCalledWith(
+        `  ${COLORS.cyan}_helpers.scss:5:1${COLORS.reset} - ${COLORS.red}.showOnMobile${COLORS.reset} (in Card.module.scss, loaded with @use)`
+      );
+    });
+
+    test('does not print the success message or the --remove tip', () => {
+      printResults([partialResult]);
+
+      const logged = consoleLogSpy.mock.calls.map((call) => String(call[0]));
+      expect(
+        logged.some((line) => line.includes('No unused CSS classes'))
+      ).toBe(false);
+      expect(
+        logged.some((line) => line.includes('to delete the safely-removable'))
+      ).toBe(false);
+    });
+
+    test('an empty list counts as no finding', () => {
+      printResults([{ ...partialResult, unusedPartialClasses: [] }]);
+
+      expect(consoleLogSpy).toHaveBeenCalledWith(
+        `${COLORS.green}✓ No unused CSS classes found!${COLORS.reset}`
+      );
+    });
+  });
+
   describe('when non-existent classes found', () => {
     test('prints information about non-existent classes with location', () => {
       const results: CssAnalysisResult[] = [

@@ -1,6 +1,12 @@
+import path from 'node:path';
 import { COLORS } from '../consts.js';
 import type { ChangePlan, FilePlan } from './applyChangePlan/index.js';
-import { plural, toRel } from './printUtils.js';
+import {
+  plural,
+  printPartialClassLines,
+  type ResultWithPartialClasses,
+  toRel,
+} from './printUtils.js';
 
 type PrintOptions = {
   /** Defaults to console.log — override in tests. */
@@ -119,4 +125,30 @@ const printFileWarnings = (
       `  ${COLORS.cyan}${toRel(fp.file, cwd)}:${warn.line}${COLORS.reset}  ${oneLine(warn.originalSelector)}`
     );
   }
+};
+
+/**
+ * Lists the unread classes modules get from Sass partials (`--check-partials`).
+ * `--remove` doesn't delete them, since other modules may load the partial
+ * (#117).
+ */
+export const printPartialClassesToReview = (
+  results: ResultWithPartialClasses[],
+  /** The directory the result paths are relative to. */
+  srcDir: string,
+  options: PrintOptions = {}
+): void => {
+  if (results.length === 0) {
+    return;
+  }
+
+  const write = options.writeLine ?? ((line: string) => console.log(line));
+  const cwd = options.cwd ?? process.cwd();
+  write(
+    `${COLORS.yellow}Could not auto-remove — these classes come from Sass partials, which other modules may load. Please review manually:${COLORS.reset}`
+  );
+  // Relative to cwd, like the rest of the plan.
+  printPartialClassLines(results, COLORS.yellow, write, (file) =>
+    toRel(path.join(srcDir, file), cwd)
+  );
 };

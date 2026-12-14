@@ -23,6 +23,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -38,6 +39,7 @@ describe('getArgs', () => {
       targetPath: testPath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -53,6 +55,7 @@ describe('getArgs', () => {
       targetPath: relativePath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -68,6 +71,7 @@ describe('getArgs', () => {
       targetPath: absolutePath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -83,6 +87,7 @@ describe('getArgs', () => {
       targetPath: pathWithSpaces,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -98,6 +103,7 @@ describe('getArgs', () => {
       targetPath: windowsPath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -113,6 +119,7 @@ describe('getArgs', () => {
       targetPath: specialPath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -127,6 +134,7 @@ describe('getArgs', () => {
       targetPath: '',
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -165,6 +173,7 @@ describe('getArgs', () => {
       targetPath: numericArg,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -180,6 +189,7 @@ describe('getArgs', () => {
       targetPath: dotPath,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -195,6 +205,7 @@ describe('getArgs', () => {
       targetPath: currentDir,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -210,6 +221,7 @@ describe('getArgs', () => {
       targetPath: parentDir,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -225,6 +237,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -239,6 +252,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -253,6 +267,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -267,6 +282,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -288,6 +304,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**', '**/stories/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -308,6 +325,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -328,6 +346,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: ['**/test/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -387,6 +406,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/*.test.{css,scss}', '**/node_modules/**'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -401,6 +421,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['pattern=with=equals'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -415,6 +436,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['another=pattern=with=equals'],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -437,9 +459,34 @@ describe('getArgs', () => {
         'second=pattern=with=equals',
       ],
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
+  });
+
+  test('handles --check-partials flag', () => {
+    process.argv = ['node', 'script.js', 'src', '--check-partials'];
+
+    const result = getArgs();
+
+    expect(result).toEqual({
+      targetPath: 'src',
+      excludePatterns: undefined,
+      noDynamic: false,
+      checkPartials: true,
+      mode: 'report',
+      yes: false,
+    });
+  });
+
+  test('combines --check-partials with --remove', () => {
+    process.argv = ['node', 'script.js', '--remove', '--check-partials'];
+
+    const result = getArgs();
+
+    expect(result.checkPartials).toBe(true);
+    expect(result.mode).toBe('remove');
   });
 
   // Tests for --no-dynamic flag
@@ -452,6 +499,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: true,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -466,6 +514,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: undefined,
       noDynamic: true,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -486,6 +535,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: ['**/test/**'],
       noDynamic: true,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -509,6 +559,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: ['**/test/**', '**/stories/**'],
       noDynamic: true,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -530,6 +581,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: ['**/test/**'],
       noDynamic: true,
+      checkPartials: false,
       mode: 'report',
       yes: false,
     });
@@ -545,6 +597,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'remove',
       yes: false,
     });
@@ -559,6 +612,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: true,
     });
@@ -573,6 +627,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'report',
       yes: true,
     });
@@ -587,6 +642,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'remove',
       yes: true,
     });
@@ -601,6 +657,7 @@ describe('getArgs', () => {
       targetPath: undefined,
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'remove',
       yes: true,
     });
@@ -615,6 +672,7 @@ describe('getArgs', () => {
       targetPath: 'src/components',
       excludePatterns: undefined,
       noDynamic: false,
+      checkPartials: false,
       mode: 'remove',
       yes: true,
     });
@@ -637,6 +695,7 @@ describe('getArgs', () => {
       targetPath: 'src',
       excludePatterns: ['**/test/**'],
       noDynamic: true,
+      checkPartials: false,
       mode: 'remove',
       yes: false,
     });

@@ -1,4 +1,11 @@
 import postcssScss from 'postcss-scss';
+import type { ScssLoadKind } from '../../../../types.js';
+import {
+  isInsideGlobalScope,
+  isInsidePlaceholder,
+} from '../extractCssClasses/index.js';
+
+export type { ScssLoadKind };
 
 /**
  * Extracts the partial paths a SCSS file pulls in via `@use`, `@forward` and the
@@ -53,26 +60,41 @@ const isSassImportSpec = (segment: string): string | null => {
   return spec;
 };
 
-export const extractScssImportPaths = (cssContent: string): string[] => {
-  const paths: string[] = [];
+export type ScssImport = {
+  path: string;
+  kind: ScssLoadKind;
+  /** The line of the directive, to honor ignore comments. */
+  line: number;
+  /**
+   * False when the directive sits in a bare `:global` block or a
+   * `%placeholder`, so the loaded rules don't become the module's scoped
+   * classes where it is.
+   */
+  scoped: boolean;
+};
+
+export const extractScssImports = (cssContent: string): ScssImport[] => {
+  const imports: ScssImport[] = [];
 
   let root: ReturnType<typeof postcssScss.parse>;
   try {
     root = postcssScss.parse(cssContent);
   } catch {
     // A malformed partial should never break class extraction for the module.
-    return paths;
+    return imports;
   }
 
   root.walkAtRules((atRule) => {
     const name = atRule.name.toLowerCase();
+    const line = atRule.source?.start?.line ?? 0;
+    const scoped = !isInsideGlobalScope(atRule) && !isInsidePlaceholder(atRule);
 
     if (name === 'use' || name === 'forward') {
       // `@use`/`@forward` take exactly one module URL, optionally followed by
       // `as …`, `with (…)`, `show …` or `hide …` — all irrelevant here.
       const match = atRule.params.match(LEADING_QUOTED_STRING);
       if (match?.[1]) {
-        paths.push(match[1]);
+        imports.push({ path: match[1], kind: name, line, scoped });
       }
       return;
     }
@@ -82,11 +104,14 @@ export const extractScssImportPaths = (cssContent: string): string[] => {
       for (const segment of atRule.params.split(',')) {
         const spec = isSassImportSpec(segment);
         if (spec) {
-          paths.push(spec);
+          imports.push({ path: spec, kind: 'import', line, scoped });
         }
       }
     }
   });
 
-  return paths;
+  return imports;
 };
+
+export const extractScssImportPaths = (cssContent: string): string[] =>
+  extractScssImports(cssContent).map((scssImport) => scssImport.path);
