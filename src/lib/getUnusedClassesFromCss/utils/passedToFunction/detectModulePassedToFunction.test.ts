@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { detectModulePassedToFunction } from './detectModulePassedToFunction.js';
+import { SHADOWED } from '../../../../__tests__/shadowedImportSource.js';
 
 const detect = (source: string, importName = 's') =>
   detectModulePassedToFunction(source, importName);
@@ -150,6 +151,29 @@ describe('detectModulePassedToFunction', () => {
       const source = `fn(s, 1);\notherFn(t.foo);`;
       expect(detectModulePassedToFunction(source, 't')).toBeNull();
       expect(detectModulePassedToFunction(source, 's')).not.toBeNull();
+    });
+  });
+
+  describe('matches the import binding, not the name (#116)', () => {
+    test('a hand-off of a local that shadows the import does not trigger', () => {
+      expect(detect(SHADOWED)).toBeNull();
+    });
+
+    test.each([
+      ['a spread parameter', `const f = (s) => [...s];`],
+      ['a block-scoped const', `{ const s = []; fn(s); }`],
+      ['a catch binding', `try {} catch (s) { report(s); }`],
+      ['a destructured parameter', `function C({ s }) { return fn(s); }`],
+      ['a class method parameter', `class K { m(s) { return fn(s); } }`],
+      ['a nested function variable', `function g() { var s = 1; return [s]; }`],
+    ])('%s named like the import does not trigger', (_label, body) => {
+      expect(detect(`import s from './x.module.css';\n${body}`)).toBeNull();
+    });
+
+    test('a hand-off of the import inside a closure still triggers', () => {
+      expect(
+        detect(`import s from './x.module.css';\nconst f = () => fn(s);`)
+      ).toEqual({ line: 2, column: 20, name: 's' });
     });
   });
 

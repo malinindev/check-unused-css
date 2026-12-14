@@ -53,6 +53,7 @@
     "access": "public"
   },
   "dependencies": {
+    "@typescript-eslint/scope-manager": "^8.58.2",
     "@typescript-eslint/typescript-estree": "^8.58.2",
     "css-selector-parser": "^3.3.0",
     "estree-walker": "^3.0.3",

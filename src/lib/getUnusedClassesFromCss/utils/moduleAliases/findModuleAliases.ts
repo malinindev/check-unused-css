@@ -1,7 +1,7 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { Node } from 'estree';
 import { walk } from 'estree-walker';
-import { contentToAst } from '../findUnusedClasses/utils/contentToAst.js';
+import { analyzeSource } from '../findUnusedClasses/utils/analyzeSource.js';
 
 export type ModuleAliases = {
   /** Alias names, in source order. */
@@ -154,11 +154,11 @@ const countDeclaredNames = (ast: TSESTree.Program): Map<string, number> => {
  * `var` can be reassigned, an exported `const` hands the module to other
  * files, and a destructuring reads it as a whole, so those stay hand-offs.
  *
- * Names are matched without scope resolution, like the other AST passes
- * here. So an alias also has to be the only declaration of its name in the
- * file: a parameter or a local `const` of the same name elsewhere would be
- * read as the module too. Such a declaration stays a hand-off, which ignores
- * the module instead of reporting another value's properties as classes.
+ * Aliases are found by name, and an alias also has to be the only
+ * declaration of its name in the file, so every reference to that name is
+ * the alias. A parameter or a local `const` of the same name elsewhere keeps
+ * the declaration a hand-off, which ignores the module instead of guessing.
+ * Following aliases declared inside functions is left for later.
  */
 export const findModuleAliases = (
   ast: TSESTree.Program,
@@ -218,4 +218,5 @@ export const findModuleAliasNames = (
   importName: string,
   filePath?: string
 ): string[] =>
-  findModuleAliases(contentToAst(sourceContent, filePath), importName).names;
+  findModuleAliases(analyzeSource(sourceContent, filePath).ast, importName)
+    .names;

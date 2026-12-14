@@ -1,7 +1,8 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { Node } from 'estree';
 import { walk } from 'estree-walker';
-import { contentToAst } from '../findUnusedClasses/utils/contentToAst.js';
+import { analyzeSource } from '../findUnusedClasses/utils/analyzeSource.js';
+import { findModuleReferences } from '../findUnusedClasses/utils/findModuleReferences.js';
 import { classifyAccessKey } from './classifyAccessKey.js';
 import type { ClassAccess } from './types.js';
 
@@ -32,7 +33,7 @@ const reconstructDisplay = (
  * which likewise applies only file-level `check-unused-css-disable`, not
  * per-line directives.
  *
- * A source the parser cannot handle throws (via `contentToAst`), surfacing as
+ * A source the parser cannot handle throws (via `analyzeSource`), surfacing as
  * an INTERNAL error naming the offending file — the project's deliberate policy
  * for unparseable input, rather than silently swallowing a broken file.
  */
@@ -43,7 +44,9 @@ export const extractClassAccesses = (
 ): ClassAccess[] => {
   const file = filePath ?? '';
 
-  const ast = contentToAst(sourceContent, filePath);
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
+  const references = findModuleReferences(analysis, importNames);
 
   const accesses: ClassAccess[] = [];
 
@@ -55,7 +58,7 @@ export const extractClassAccesses = (
       }
       if (
         member.object.type !== 'Identifier' ||
-        !importNames.includes(member.object.name)
+        !references.has(member.object)
       ) {
         return;
       }

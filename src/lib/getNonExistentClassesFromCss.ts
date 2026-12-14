@@ -12,6 +12,7 @@ import {
 import { extractUsedClassesWithLocations } from './getUnusedClassesFromCss/utils/extractUsedClasses.js';
 import {
   type CssImportIndex,
+  type CssModuleImporter,
   findFilesImportingCssModule,
 } from './getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
 import { extractDynamicClassUsages } from './getUnusedClassesFromCss/utils/findUnusedClasses/utils/extractDynamicClassUsages.js';
@@ -57,8 +58,10 @@ export const getNonExistentClassesFromCss = async ({
   ]);
 
   // If any importer hands the whole module on (to a function, a prop, a
-  // `let` or exported variable), ignore the module entirely (matching the unused path), not just
-  // that one file.
+  // `let` or exported variable, or a dynamic `import()`), ignore the module
+  // entirely (matching the unused path), not just that one file.
+  const staticImporters: Extract<CssModuleImporter, { importName: string }>[] =
+    [];
   for (const importingFileData of importingFilesData) {
     const sourceContent = getContentOfFiles({
       files: [importingFileData.file],
@@ -69,6 +72,11 @@ export const getNonExistentClassesFromCss = async ({
     if (isFileIgnored) {
       continue;
     }
+
+    if ('dynamicImport' in importingFileData) {
+      return null;
+    }
+    staticImporters.push(importingFileData);
 
     if (
       detectModulePassedToFunction(
@@ -84,16 +92,11 @@ export const getNonExistentClassesFromCss = async ({
   const nonExistentClasses: NonExistentClassUsage[] = [];
 
   // Process each importing file separately to get precise location info
-  for (const importingFileData of importingFilesData) {
+  for (const importingFileData of staticImporters) {
     const sourceContent = getContentOfFiles({
       files: [importingFileData.file],
       srcDir,
     });
-
-    const { isFileIgnored } = parseIgnoreComments(sourceContent);
-    if (isFileIgnored) {
-      continue;
-    }
 
     // Reads through a `const styles = rawStyles as T` alias are reads of the
     // module (#115).
@@ -107,7 +110,13 @@ export const getNonExistentClassesFromCss = async ({
     ];
 
     // Skip analysis if dynamic usage is detected
-    if (extractDynamicClassUsages(sourceContent, moduleNames, '').length > 0) {
+    if (
+      extractDynamicClassUsages(
+        sourceContent,
+        moduleNames,
+        importingFileData.file
+      ).length > 0
+    ) {
       continue;
     }
 

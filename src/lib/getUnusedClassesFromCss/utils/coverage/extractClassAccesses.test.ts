@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'bun:test';
 import { extractClassAccesses } from './extractClassAccesses.js';
+import { SHADOWED } from '../../../../__tests__/shadowedImportSource.js';
 
 describe('extractClassAccesses', () => {
   test('dot access styles.foo -> literals [foo]', () => {
@@ -86,5 +87,11 @@ describe('extractClassAccesses', () => {
     expect(() =>
       extractClassAccesses('const c = styles[<<<;', ['styles'])
     ).toThrow(/Failed to parse source content/);
+  });
+
+  test('ignores accesses on a local that shadows the import (#116)', () => {
+    expect(
+      extractClassAccesses(SHADOWED, ['s']).map((access) => access.display)
+    ).toEqual(['s[inClosure]']);
   });
 });

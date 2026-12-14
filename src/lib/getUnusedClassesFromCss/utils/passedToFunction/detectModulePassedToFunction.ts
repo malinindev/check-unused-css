@@ -1,7 +1,8 @@
 import type { TSESTree } from '@typescript-eslint/typescript-estree';
 import type { Node } from 'estree';
 import { walk } from 'estree-walker';
-import { contentToAst } from '../findUnusedClasses/utils/contentToAst.js';
+import { analyzeSource } from '../findUnusedClasses/utils/analyzeSource.js';
+import { findModuleReferences } from '../findUnusedClasses/utils/findModuleReferences.js';
 import { findModuleAliases } from '../moduleAliases/findModuleAliases.js';
 
 export type PassedToFunctionSite = {
@@ -119,9 +120,9 @@ const isSkippedSubtree = (node: TSESTree.Node): boolean => {
  * A `const y = s as T` alias is followed instead (#115): the declaration is
  * not a hand-off, and any hand-off of `y` counts as one of `s`.
  *
- * Like the other AST passes here, it matches by name without scope resolution.
- * A shadowing local named `s` could trigger too, but that only ignores a module
- * (never a false finding) and doesn't happen with real module bindings.
+ * Like the other AST passes here, it follows the import binding, not the
+ * name: a local that shadows `s` (a parameter, a block-scoped variable) is a
+ * different value, so handing it on does not count (#116).
  *
  * Returns the first such reference, or `null`. Throws on unparseable input.
  */
@@ -130,9 +131,13 @@ export const detectModulePassedToFunction = (
   importName: string,
   filePath?: string
 ): PassedToFunctionSite | null => {
-  const ast = contentToAst(sourceContent, filePath);
+  const analysis = analyzeSource(sourceContent, filePath);
+  const { ast } = analysis;
   const aliases = findModuleAliases(ast, importName);
-  const moduleNames = new Set([importName, ...aliases.names]);
+  const references = findModuleReferences(analysis, [
+    importName,
+    ...aliases.names,
+  ]);
 
   let site: PassedToFunctionSite | null = null;
   const patternProperties = new WeakSet<TSESTree.Node>();
@@ -166,7 +171,7 @@ export const detectModulePassedToFunction = (
 
       if (
         current.type !== 'Identifier' ||
-        !moduleNames.has(current.name) ||
+        !references.has(current) ||
         !parentNode ||
         typeof key !== 'string'
       ) {
