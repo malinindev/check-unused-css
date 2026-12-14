@@ -9,6 +9,7 @@ describe('extractExtendedClasses', () => {
       '.soft { @extend .maybe !optional; }',
       '.card { @extend %placeholder; @extend a.anchor; }',
       '.mod { @extend .--base; }',
+      '.flex { @extend .md\\:flex, %ph; }',
     ].join('\n');
 
     expect(extractExtendedClasses(css)).toEqual([
@@ -17,6 +18,7 @@ describe('extractExtendedClasses', () => {
       'inline',
       'anchor',
       '--base',
+      'md:flex',
     ]);
   });
 
