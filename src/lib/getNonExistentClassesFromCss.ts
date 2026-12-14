@@ -102,7 +102,7 @@ export const getNonExistentClassesFromCss = async ({
       extractDynamicClassUsages(
         sourceContent,
         [importingFileData.importName],
-        ''
+        importingFileData.file
       ).length > 0
     ) {
       continue;
