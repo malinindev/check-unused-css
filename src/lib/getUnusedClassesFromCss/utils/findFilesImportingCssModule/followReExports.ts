@@ -16,17 +16,20 @@ export type ResolveContext = {
   isSrcDirProjectRoot: boolean;
 };
 
-// `from '...'`, `import('...')` and `require('...')` specifiers: enough to
-// find the files that may import a barrel, without parsing every file.
-const SPECIFIER_REGEX =
-  /(?:\bfrom\s*|\bimport\s*\(\s*|\brequire\s*\(\s*)(['"])([^'"\n]+)\1/g;
+// String literals that could be a module specifier: quoted on one line, or a
+// template literal without substitutions, with no whitespace inside. Taking
+// every such string, wherever it sits, keeps a comment between `from` or
+// `import(` and the path from hiding an importer; the syntax tree decides
+// later whether the file really imports the barrel.
+const SPECIFIER_LIKE_REGEX = /'([^'\s\\]+)'|"([^"\s\\]+)"|`([^`\s\\$]+)`/g;
 
-/** The module specifiers a source file mentions, from its text. */
+/** The strings in a source file that may be module specifiers. */
 export const extractModuleSpecifiers = (content: string): string[] => [
   ...new Set(
-    [...content.matchAll(SPECIFIER_REGEX)].flatMap((match) =>
-      match[2] ? [match[2]] : []
-    )
+    [...content.matchAll(SPECIFIER_LIKE_REGEX)].flatMap((match) => {
+      const value = match[1] ?? match[2] ?? match[3];
+      return value ? [value] : [];
+    })
   ),
 ];
 
@@ -70,10 +73,17 @@ const resolvesTo = (
     fileCandidates(resolved).includes(target)
   );
 
-const stringValue = (node: TSESTree.Node | null | undefined): string | null =>
-  node?.type === 'Literal' && typeof node.value === 'string'
-    ? node.value
-    : null;
+// A specifier written as a string or a template literal without
+// substitutions.
+const stringValue = (node: TSESTree.Node | null | undefined): string | null => {
+  if (node?.type === 'Literal' && typeof node.value === 'string') {
+    return node.value;
+  }
+  if (node?.type === 'TemplateLiteral' && node.expressions.length === 0) {
+    return node.quasis[0]?.value.cooked ?? null;
+  }
+  return null;
+};
 
 const nameOf = (node: TSESTree.Identifier | TSESTree.StringLiteral): string =>
   node.type === 'Identifier' ? node.name : node.value;
@@ -231,15 +241,32 @@ const collectReferrers = (
   context: ResolveContext
 ): Map<string, string[]> => {
   const referrers = new Map<string, string[]>();
+  // A specifier that is not relative resolves the same from every file.
+  const barrelsOfBareSpecifier = new Map<string, string[]>();
+  const barrelsOf = (specifier: string, filePath: string): string[] => {
+    const isRelative = /^\.{1,2}(?:\/|$)/.test(specifier);
+    const cached = isRelative
+      ? undefined
+      : barrelsOfBareSpecifier.get(specifier);
+    if (cached) {
+      return cached;
+    }
+    const barrels = resolveSpecifier(specifier, filePath, context)
+      .flatMap(fileCandidates)
+      .filter((candidate) => barrelPaths.has(candidate));
+    if (!isRelative) {
+      barrelsOfBareSpecifier.set(specifier, barrels);
+    }
+    return barrels;
+  };
+
   for (const [file, specifiers] of specifiersByFile) {
     const filePath = path.normalize(path.resolve(context.srcDir, file));
     const targets = new Set<string>();
     for (const specifier of specifiers) {
-      for (const resolved of resolveSpecifier(specifier, filePath, context)) {
-        for (const candidate of fileCandidates(resolved)) {
-          if (barrelPaths.has(candidate) && candidate !== filePath) {
-            targets.add(candidate);
-          }
+      for (const barrel of barrelsOf(specifier, filePath)) {
+        if (barrel !== filePath) {
+          targets.add(barrel);
         }
       }
     }
@@ -287,6 +314,11 @@ export const followReExports = (
   }
   const referrers = collectReferrers(barrelPaths, specifiersByFile, context);
 
+  // A non-relative CSS path is indexed under several candidate paths, and a
+  // barrel may re-export several modules: parse each file once per question.
+  const defaultReExports = new Map<string, boolean>();
+  const replacements = new Map<string, CssModuleImporter[] | null>();
+
   for (const [cssPath, importers] of index) {
     const followed: CssModuleImporter[] = [];
 
@@ -297,19 +329,23 @@ export const followReExports = (
       }
       const { exportedName } = importer.reExport;
       const barrel = barrelPath(importer.file);
-      const replacement = reExportsDefaultAs(
-        barrel,
-        exportedName,
-        cssPath,
-        context
-      )
-        ? barrelImporters(
-            barrel,
-            exportedName,
-            referrers.get(barrel) ?? [],
-            context
-          )
-        : null;
+      const reExportKey = `${barrel}\0${exportedName}\0${cssPath}`;
+      let isDefault = defaultReExports.get(reExportKey);
+      if (isDefault === undefined) {
+        isDefault = reExportsDefaultAs(barrel, exportedName, cssPath, context);
+        defaultReExports.set(reExportKey, isDefault);
+      }
+      const replacementKey = `${barrel}\0${exportedName}`;
+      let replacement = isDefault ? replacements.get(replacementKey) : null;
+      if (isDefault && replacement === undefined) {
+        replacement = barrelImporters(
+          barrel,
+          exportedName,
+          referrers.get(barrel) ?? [],
+          context
+        );
+        replacements.set(replacementKey, replacement);
+      }
 
       if (replacement && replacement.length > 0) {
         followed.push(...replacement);

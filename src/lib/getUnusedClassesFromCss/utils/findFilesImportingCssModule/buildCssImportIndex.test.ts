@@ -290,7 +290,6 @@ export * as again from './Card.module.css';`
     };
 
     test.each([
-      ['no file imports it', `const x = 1;`],
       ['a namespace import', `import * as card from './components/Card';`],
       [
         'a re-export of the name',
@@ -300,8 +299,21 @@ export * as again from './Card.module.css';`
       ['a dynamic import', `const card = import('./components/Card');`],
       ['a require', `const card = require('./components/Card');`],
       ['an import-equals', `import card = require('./components/Card');`],
-    ])('keeps the module ignored when %s', async (_label, source) => {
+      [
+        'a template-literal dynamic import',
+        'const card = import(`./components/Card`);',
+      ],
+      [
+        'a dynamic import with a chunk comment',
+        `const card = import(/* webpackChunkName: "card" */ './components/Card');`,
+      ],
+      [
+        'a re-export with a comment before the path',
+        `export { cardStyles } from /* card */ './components/Card';`,
+      ],
+    ])('keeps the module ignored when another file has %s', async (_label, source) => {
       barrel();
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
       createFile('Page.tsx', source);
 
       expect(await importers()).toEqual([reExportEntry]);
@@ -315,8 +327,28 @@ export * as again from './Card.module.css';`
       expect(await importers()).toEqual([reExportEntry]);
     });
 
+    test('keeps the module ignored when no file imports the name', async () => {
+      barrel();
+      createFile('Page.tsx', `const x = 1;`);
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('follows an import with a comment before the path', async () => {
+      barrel();
+      createFile(
+        'A.tsx',
+        `import { cardStyles } from /* card */ './components/Card';`
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'A.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
     test('keeps the module ignored when an importer does not parse', async () => {
       barrel();
+      createFile('B.tsx', `import { cardStyles } from './components/Card';`);
       createFile(
         'A.tsx',
         `import { cardStyles } from './components/Card';\nconst = ;`

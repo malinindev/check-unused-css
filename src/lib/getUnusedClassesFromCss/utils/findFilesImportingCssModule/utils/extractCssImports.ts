@@ -21,7 +21,7 @@ export type ReExportSite = {
  * A CSS module import: `import styles from '...'` binds the module to
  * `importName`; `import('...')` loads it at `dynamicImport` without a binding
  * the tool can follow; `export { default as x } from '...'` hands it on to the
- * files that import `x`, which the tool does not follow.
+ * files that import `x` (followed later, see `followReExports`).
  */
 export type CssImport =
   | { importName: string; importPath: string }

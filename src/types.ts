@@ -50,7 +50,7 @@ export type ModuleIgnoredResult = {
   | {
       /**
        * The name the module is re-exported as (`x` in
-       * `export { default as x } from`), whose importers the tool does not
+       * `export { default as x } from`), whose importers the tool could not
        * follow (#114).
        */
       reExport: string;
