@@ -23,27 +23,57 @@ describe('false positives — re-exported CSS module (#114)', () => {
     }
   });
 
-  test('ReExportOnly: a module that is only re-exported is not reported as not imported', () => {
+  test('ReExportOnly: a class read through the barrel counts; no warning', () => {
     const result = run('ReExportOnly');
 
     expect(result.stderr).not.toMatch(/not imported CSS modules/);
+    expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
     expect(result.stdout).not.toMatch(reportedLine('title'));
-    expect(result.stderr).toMatch(/Warning: 1 CSS module\(s\) ignored/);
-    expect(result.stdout).toMatch(
-      /index\.ts:1:10 - `cardStyles` \(re-export\) passes the whole module on/
-    );
-    expect(result.stdout).toMatch(/module: .*Card\.module\.css/);
     expect(result.exitCode).toBe(0);
   });
 
-  test('ReExportAndImport: a class read only through the re-export is not reported', () => {
+  test('ReExportAndImport: a class read only through the barrel is not reported', () => {
     const result = run('ReExportAndImport');
 
     expect(result.stdout).not.toMatch(reportedLine('icon'));
     expect(result.stderr).not.toMatch(/classes defined in CSS but unused/);
+    expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('ReExportBarrelUnused: a class read nowhere is still reported', () => {
+    const result = run('ReExportBarrelUnused');
+
+    expect(result.stdout).toMatch(/Card\.module\.css:9:1 - \.unused\n/);
+    expect(result.stdout).not.toMatch(reportedLine('icon'));
+    expect(result.stdout).not.toMatch(reportedLine('title'));
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('ReExportBarrelNonExistent: a missing class read through the barrel is reported', () => {
+    const result = run('ReExportBarrelNonExistent');
+
+    expect(result.stdout).toMatch(/Page\.tsx:\d+:\d+ - \.missing\n/);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('ReExportBarrelAlias: a barrel imported by alias and directory passes --no-dynamic', () => {
+    const result = runCheckUnusedCss({
+      targetPath: 'src/__tests__/falsePositives/ReExportBarrelAlias',
+      noDynamic: true,
+    });
+
+    expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
+    expect(result.stdout).not.toMatch(reportedLine('link'));
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('ReExportUnfollowed: a namespace import of the barrel keeps the module ignored', () => {
+    const result = run('ReExportUnfollowed');
+
     expect(result.stderr).toMatch(/Warning: 1 CSS module\(s\) ignored/);
     expect(result.stdout).toMatch(
-      /index\.ts:1:10 - `cardStyles` \(re-export\)/
+      /index\.ts:1:10 - `cardStyles` \(re-export\) passes the whole module on/
     );
     expect(result.exitCode).toBe(0);
   });
@@ -57,9 +87,9 @@ describe('false positives — re-exported CSS module (#114)', () => {
     expect(result.exitCode).toBe(0);
   });
 
-  test('ReExportOnly: --no-dynamic turns the ignored module into an error', () => {
+  test('ReExportUnfollowed: --no-dynamic turns the ignored module into an error', () => {
     const result = runCheckUnusedCss({
-      targetPath: 'src/__tests__/falsePositives/ReExportOnly',
+      targetPath: 'src/__tests__/falsePositives/ReExportUnfollowed',
       noDynamic: true,
     });
 

@@ -125,6 +125,176 @@ export * as again from './Card.module.css';`
     ]);
   });
 
+  describe('follows a CSS re-export to the files that import it (#114)', () => {
+    const importers = async (css = 'components/Card/Card.module.css') =>
+      findFilesImportingCssModule(
+        css,
+        testDir,
+        await buildCssImportIndex(testDir)
+      );
+
+    const barrel = (
+      body = `export { default as cardStyles } from './Card.module.css';`
+    ) => {
+      createFile('components/Card/Card.module.css', '.card {}');
+      createFile('components/Card/index.ts', body);
+    };
+
+    test('a named import from the barrel becomes an importer of the module', async () => {
+      barrel();
+      createFile('Page.tsx', `import { cardStyles } from './components/Card';`);
+
+      expect(await importers()).toEqual([
+        { file: 'Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test.each([
+      [
+        'a renamed import',
+        `import { cardStyles as cs } from './components/Card/index.js';`,
+        'cs',
+      ],
+      [
+        'an import of the index file',
+        `import { cardStyles } from './components/Card/index';`,
+        'cardStyles',
+      ],
+      [
+        'a mixed import',
+        `import Other, { cardStyles, other } from './components/Card';`,
+        'cardStyles',
+      ],
+    ])('follows %s', async (_label, source, importName) => {
+      barrel();
+      createFile('Page.tsx', source);
+
+      expect(await importers()).toEqual([{ file: 'Page.tsx', importName }]);
+    });
+
+    test.each([
+      ['./index.js'],
+      ['./index'],
+      ['.'],
+    ])('follows an import of %s next to the barrel', async (specifier) => {
+      barrel();
+      createFile(
+        'components/Card/Page.tsx',
+        `import { cardStyles } from '${specifier}';`
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'components/Card/Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test('follows a default re-export to a default import', async () => {
+      barrel(`export { default } from './Card.module.css';`);
+      createFile('Page.tsx', `import cardStyles from './components/Card';`);
+
+      expect(await importers()).toEqual([
+        { file: 'Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test('follows an import through a tsconfig path alias', async () => {
+      createFile(
+        'tsconfig.json',
+        JSON.stringify({
+          compilerOptions: { baseUrl: '.', paths: { '~/*': ['./*'] } },
+        })
+      );
+      barrel();
+      createFile(
+        'views/Page.tsx',
+        `import { cardStyles } from '~/components/Card';`
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'views/Page.tsx', importName: 'cardStyles' },
+      ]);
+    });
+
+    test('lists every importer of the barrel', async () => {
+      barrel();
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
+      createFile(
+        'B.tsx',
+        `import { cardStyles as b } from './components/Card';`
+      );
+      createFile('C.tsx', `import { other } from './components/Card';`);
+      createFile(
+        'D.tsx',
+        `import type { cardStyles } from './components/Card';`
+      );
+
+      expect(await importers()).toEqual([
+        { file: 'A.tsx', importName: 'cardStyles' },
+        { file: 'B.tsx', importName: 'b' },
+      ]);
+    });
+
+    const reExportEntry = {
+      file: 'components/Card/index.ts',
+      reExport: { exportedName: 'cardStyles', line: 1, column: 10 },
+    };
+
+    test.each([
+      ['no file imports it', `const x = 1;`],
+      ['a namespace import', `import * as card from './components/Card';`],
+      [
+        'a re-export of the name',
+        `export { cardStyles } from './components/Card';`,
+      ],
+      ['a re-export of everything', `export * from './components/Card';`],
+      ['a dynamic import', `const card = import('./components/Card');`],
+      ['a require', `const card = require('./components/Card');`],
+      ['an import-equals', `import card = require('./components/Card');`],
+    ])('keeps the module ignored when %s', async (_label, source) => {
+      barrel();
+      createFile('Page.tsx', source);
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('keeps the module ignored when one importer can not be followed', async () => {
+      barrel();
+      createFile('A.tsx', `import { cardStyles } from './components/Card';`);
+      createFile('B.tsx', `import * as card from './components/Card';`);
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('keeps the module ignored when an importer does not parse', async () => {
+      barrel();
+      createFile(
+        'A.tsx',
+        `import { cardStyles } from './components/Card';\nconst = ;`
+      );
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('keeps a re-export of a named CSS export ignored', async () => {
+      barrel(`export { card as cardStyles } from './Card.module.css';`);
+      createFile('Page.tsx', `import { cardStyles } from './components/Card';`);
+
+      expect(await importers()).toEqual([reExportEntry]);
+    });
+
+    test('keeps a namespace re-export ignored', async () => {
+      barrel(`export * as cardStyles from './Card.module.css';`);
+      createFile('Page.tsx', `import { cardStyles } from './components/Card';`);
+
+      expect(await importers()).toEqual([
+        {
+          file: 'components/Card/index.ts',
+          reExport: { exportedName: 'cardStyles', line: 1, column: 1 },
+        },
+      ]);
+    });
+  });
+
   test('reads each source file once while analyzing several modules', async () => {
     const modules = ['A', 'B', 'C'];
     for (const name of modules) {

@@ -2,4 +2,4 @@
 'check-unused-css': patch
 ---
 
-Ignore a CSS module, with a warning (an error under `--no-dynamic`), when a source file re-exports it, as in `export { default as cardStyles } from './Card.module.css'` (#114). The tool does not follow the files that import the re-exported name, so before, a module that was only re-exported was reported as not imported, and classes read only through the re-export were reported as unused and deleted by `--remove`.
+Follow a CSS module re-exported from a barrel, as in `export { default as cardStyles } from './Card.module.css'` (#114). Files that import `cardStyles` from the barrel (by a relative path, a tsconfig alias or a directory index) now count as importers of the module, so classes read through the re-export are no longer reported as unused or deleted by `--remove`, and a module that is only re-exported is no longer reported as not imported. When the barrel's importers can't be followed (a namespace import, a re-export of the name, `import()` or `require` of the barrel), or no file imports the name, the module is ignored with a warning instead (an error under `--no-dynamic`).
