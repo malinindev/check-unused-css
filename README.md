@@ -189,7 +189,7 @@ export const Component = () => (
 
 ## Classes used with `composes`
 
-A class that another class composes counts as used, whether it's in the same module (`composes: base;`) or in another one (`composes: base from './base.module.css';`). A module that other modules compose from counts as imported, even when no source file imports it. `--remove` doesn't delete composed classes.
+A class that another class composes counts as used, whether it's in the same module (`composes: base;`) or in another one (`composes: base from './base.module.css';`). A module that other modules under the scanned directory compose from counts as imported, even when no source file imports it. `--remove` doesn't delete composed classes.
 
 ## TypeScript Path Aliases Support
 
@@ -242,7 +242,7 @@ import styles from '~/shared/theme.module.css';
 
 An import that starts with the name in the nearest `package.json` resolves to that package's own file: inside `@my-pkg`, `@my-pkg/src/Foo/Foo.module.css` is `src/Foo/Foo.module.css`. An import of a package in `node_modules` resolves there, and a workspace package linked into `node_modules` resolves to its own directory.
 
-If the tool can't resolve an import, for example an alias that only your bundler knows, it can't tell which module the import loads. It assumes the alias replaces the start of the path, so it ignores the CSS modules whose paths end in the longest part of the import path they share: `@ui/Card/styles.module.css` matches `src/components/Card/styles.module.css`, not every `styles.module.css`. Those modules get a warning (an error under `--no-dynamic`), and `--remove` doesn't touch them. A class composed from such a path (`composes: x from '@ui/Card/styles.module.css'`) counts as used in the same modules. An alias that also renames directories at the end of the path, or an `exports` map of your own package, can point elsewhere, so add the alias to `paths` in `tsconfig.json` to have the import resolved.
+If the tool can't resolve an import, for example an alias that only your bundler knows, it can't tell which module the import loads. It assumes the alias replaces the start of the path, so it ignores the CSS modules whose paths end in the longest part of the import path they share, at least the file name and the folder before it: `@ui/Card/styles.module.css` matches `src/components/Card/styles.module.css`, not every `styles.module.css`, and matches nothing when no module sits in a `Card` folder. Only a path like `@ui/styles.module.css` matches by the file name alone. Those modules get a warning (an error under `--no-dynamic`), and `--remove` doesn't touch them. A class composed from such a path (`composes: x from '@ui/Card/styles.module.css'`) counts as used in the same modules. An alias that also renames directories at the end of the path, or an `exports` map of your own package, can point elsewhere, so add the alias to `paths` in `tsconfig.json` to have the import resolved.
 
 ## CI Integration
 

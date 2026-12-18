@@ -70,10 +70,7 @@ const importDeclarationSites = (
 };
 
 // Where the specifier of a static import first appears in the file, 1-based.
-const specifierSite = (
-  content: string,
-  importPath: string
-): { line: number; column: number } => {
+const specifierSite = (content: string, importPath: string): Site => {
   const index = Math.max(content.indexOf(importPath), 0);
   const lineStart = content.lastIndexOf('\n', index - 1) + 1;
   return {

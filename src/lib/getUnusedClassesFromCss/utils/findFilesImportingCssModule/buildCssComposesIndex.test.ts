@@ -41,6 +41,24 @@ describe('buildCssComposesIndex', () => {
     );
   });
 
+  test('counts a class composed from an unresolved path for the modules that end like it', async () => {
+    const srcDir = makeSrcDir({
+      'Card/base.module.css': '.a {}',
+      'Other/base.module.css': '.a {}',
+      'one.module.css':
+        ".x { composes: a from '@alias/Card/base.module.css'; }",
+    });
+
+    const index = await buildCssComposesIndex(srcDir);
+
+    expect(index.get(path.join(srcDir, 'Card/base.module.css'))).toEqual(
+      new Set(['a'])
+    );
+    expect(
+      index.get(path.join(srcDir, 'Other/base.module.css'))
+    ).toBeUndefined();
+  });
+
   test('skips a module that composes nothing without parsing it', async () => {
     const srcDir = makeSrcDir({
       'broken.module.css': '.a { color: red',

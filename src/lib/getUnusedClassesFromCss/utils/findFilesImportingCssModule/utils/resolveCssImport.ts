@@ -88,6 +88,9 @@ const findInstalledPackage = (
   sourceDir: string
 ): { dir: string; rest: string } | null => {
   const { name, rest } = splitPackageName(importPath);
+  if (name === '' || name === '@' || path.isAbsolute(importPath)) {
+    return null;
+  }
   let dir = sourceDir;
   for (;;) {
     const candidate = path.join(dir, 'node_modules', name);
@@ -131,9 +134,9 @@ export type ResolvedCssImport = {
   paths: string[];
   /**
    * A non-relative specifier none of whose paths exists, and that names no
-   * package installed outside `srcDir`: a bundler alias, a package the tool
-   * can't find, or an `exports` path of the importing package, so the module
-   * it imports is unknown.
+   * installed package apart from the scanned one: a bundler alias, a path
+   * from the root, a package the tool can't find, or an `exports` path of
+   * the importing package, so the module it imports is unknown.
    */
   unresolved: boolean;
 };
@@ -166,12 +169,18 @@ export const resolveCssImport = (
     };
   }
 
-  // An installed package outside `srcDir` loads none of the modules the tool
-  // checks, even when its file sits elsewhere (an `exports` map, `dist/`).
+  // An installed package loads none of the modules the tool checks, even
+  // when its file sits elsewhere (an `exports` map, `dist/`): it sits in
+  // `node_modules`, or is a workspace package beside the scanned directory.
+  // The package that holds the scanned directory is not one of them.
   const installed = findInstalledPackage(importPath, sourceDir);
-  const srcRoot = path.resolve(options.srcDir) + path.sep;
+  const contains = (dir: string, inner: string): boolean =>
+    `${inner}${path.sep}`.startsWith(`${dir}${path.sep}`);
+  const scanned = path.resolve(options.srcDir);
   const isOutsidePackage =
-    installed !== null && !(installed.dir + path.sep).startsWith(srcRoot);
+    installed !== null &&
+    (installed.dir.split(path.sep).includes('node_modules') ||
+      (!contains(installed.dir, scanned) && !contains(scanned, installed.dir)));
 
   return { paths, unresolved: !isOutsidePackage };
 };

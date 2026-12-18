@@ -69,6 +69,25 @@ describe('resolveCssImport', () => {
     expect(result.paths).toContain(path.join(srcDir, 'Foo.module.css'));
   });
 
+  test('a path from the root is unresolved, not an installed package', () => {
+    const { root, srcDir } = makePackage('app');
+    fs.mkdirSync(path.join(root, 'node_modules'));
+    expect(resolve('/src/Foo.module.css', root, srcDir).unresolved).toBe(true);
+  });
+
+  test('a package installed inside the scanned directory is still external', () => {
+    const { root } = makePackage('app');
+    fs.mkdirSync(path.join(root, 'node_modules/lib'), { recursive: true });
+    expect(resolve('lib/Foo.module.css', root, root).unresolved).toBe(false);
+  });
+
+  test('the package that holds the scanned directory, linked into node_modules, is not external', () => {
+    const { root, srcDir } = makePackage('app');
+    fs.mkdirSync(path.join(root, 'node_modules'));
+    fs.symlinkSync(root, path.join(root, 'node_modules/app'), 'dir');
+    expect(resolve('app/Foo.module.css', root, srcDir).unresolved).toBe(true);
+  });
+
   test('a specifier that names no file is unresolved', () => {
     const { root, srcDir } = makePackage('app');
     expect(resolve('@alias/Foo.module.css', root, srcDir).unresolved).toBe(

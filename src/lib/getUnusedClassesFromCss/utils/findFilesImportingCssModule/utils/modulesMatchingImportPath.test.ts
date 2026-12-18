@@ -24,10 +24,13 @@ describe('modulesMatchingImportPath', () => {
     ).toEqual([richText]);
   });
 
-  test('falls back to every module with the file name', () => {
+  test('needs more than the file name when the path has a folder after the alias', () => {
     expect(
-      modulesMatchingImportPath('@alias/Other/styles.module.css', modules)
-    ).toEqual([richText, library, viewRichText]);
+      modulesMatchingImportPath('@shared/Card/styles.module.css', modules)
+    ).toEqual([]);
+    expect(modulesMatchingImportPath('@ui/styles.module.css', modules)).toEqual(
+      [richText, library, viewRichText]
+    );
   });
 
   test('matches nothing when no module has the file name', () => {

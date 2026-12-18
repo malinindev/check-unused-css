@@ -253,7 +253,9 @@ const collectReferrers = (
 ): Map<string, string[]> => {
   const referrers = new Map<string, string[]>();
   // A specifier that is not relative resolves the same from every file of a
-  // package (its own name points into the package).
+  // package (its own name points into the package), unless a folder inside
+  // the package has its own `node_modules`, which this cache doesn't tell
+  // apart.
   const barrelsOfBareSpecifier = new Map<string, string[]>();
   const barrelsOf = (specifier: string, filePath: string): string[] => {
     const isRelative = /^\.{1,2}(?:\/|$)/.test(specifier);
