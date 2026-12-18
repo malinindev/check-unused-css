@@ -1,0 +1,3 @@
+.btn {
+  composes: shared from './base.module.css';
+}

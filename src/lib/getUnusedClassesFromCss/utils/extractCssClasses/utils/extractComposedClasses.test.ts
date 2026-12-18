@@ -3,6 +3,7 @@ import postcss from 'postcss';
 import {
   extractComposedClasses,
   extractComposedClassesFromContent,
+  extractComposesFromModules,
 } from './extractComposedClasses.js';
 
 const createPostCSSRoot = (css: string): postcss.Root => postcss.parse(css);
@@ -458,5 +459,35 @@ describe('extractComposedClasses', () => {
       `;
       expect(extractComposedClassesFromContent(css)).toEqual(['base']);
     });
+  });
+});
+
+describe('extractComposesFromModules', () => {
+  test('returns the classes and the path of each `composes … from`', () => {
+    const css = `
+      .a { composes: one from './one.module.css'; }
+      .b { composes: two three from "../shared/two.module.scss"; }
+    `;
+    expect(extractComposesFromModules(postcss.parse(css))).toEqual([
+      { classNames: ['one'], importPath: './one.module.css' },
+      { classNames: ['two', 'three'], importPath: '../shared/two.module.scss' },
+    ]);
+  });
+
+  test('skips same-file composes, `from global` and an unquoted source', () => {
+    const css = `
+      .a { composes: local; }
+      .b { composes: highlight from global; }
+      .c { composes: x from ./bare.module.css; }
+      .d { composes: from './nothing.module.css'; }
+    `;
+    expect(extractComposesFromModules(postcss.parse(css))).toEqual([]);
+  });
+
+  test('keeps a class named like `from-left` as a class', () => {
+    const css = `.a { composes: from-left from './motion.module.css'; }`;
+    expect(extractComposesFromModules(postcss.parse(css))).toEqual([
+      { classNames: ['from-left'], importPath: './motion.module.css' },
+    ]);
   });
 });

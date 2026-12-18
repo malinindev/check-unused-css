@@ -534,6 +534,7 @@ export const ${name} = () => styles.${name.toLowerCase()};`
         cssFile: `${name}.module.css`,
         srcDir: testDir,
         cssImportIndex,
+        cssComposesIndex: new Map(),
       };
       expect(await getUnusedClassesFromCss(params)).toBeNull();
       expect(await getNonExistentClassesFromCss(params)).toBeNull();

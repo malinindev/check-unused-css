@@ -15,7 +15,9 @@ import {
 import { getNonExistentClassesFromCss } from './lib/getNonExistentClassesFromCss.js';
 import { getUnusedClassesFromCss } from './lib/getUnusedClassesFromCss/index.js';
 import {
+  buildCssComposesIndex,
   buildCssImportIndex,
+  type CssComposesIndex,
   type CssImportIndex,
 } from './lib/getUnusedClassesFromCss/utils/findFilesImportingCssModule/index.js';
 import {
@@ -78,6 +80,7 @@ const runAnalysis = async (): Promise<AnalysisContext> => {
   // Scan the source files once per run, not once per CSS module (issue #104),
   // and only once some module actually needs it.
   let cssImportIndex: CssImportIndex | undefined;
+  let cssComposesIndex: CssComposesIndex | undefined;
 
   const results: CssAnalysisResult[] = [];
 
@@ -109,11 +112,13 @@ const runAnalysis = async (): Promise<AnalysisContext> => {
     }
 
     cssImportIndex ??= await buildCssImportIndex(srcDir);
+    cssComposesIndex ??= await buildCssComposesIndex(srcDir);
 
     const unusedResult = await getUnusedClassesFromCss({
       cssFile: relativeCssFile,
       srcDir,
       cssImportIndex,
+      cssComposesIndex,
       checkPartials: args.checkPartials,
     });
 

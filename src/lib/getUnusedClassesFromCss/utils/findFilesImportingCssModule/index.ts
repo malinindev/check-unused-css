@@ -1,4 +1,8 @@
 export {
+  buildCssComposesIndex,
+  type CssComposesIndex,
+} from './buildCssComposesIndex.js';
+export {
   buildCssImportIndex,
   type CssImportIndex,
   type CssModuleImporter,

@@ -1,0 +1,11 @@
+.root {
+  color: red;
+}
+
+.icon {
+  flex-shrink: 0;
+}
+
+.unused {
+  color: blue;
+}

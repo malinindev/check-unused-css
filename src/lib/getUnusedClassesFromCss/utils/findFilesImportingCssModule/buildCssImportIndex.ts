@@ -7,19 +7,49 @@ import {
   type ReExportSite,
 } from './utils/extractCssImports.js';
 import { extractModuleSpecifiers, followReExports } from './followReExports.js';
-import { resolveImportCandidates } from './utils/resolveImportCandidates.js';
+import { modulesMatchingImportPath } from './utils/modulesMatchingImportPath.js';
+import { resolveCssImport } from './utils/resolveCssImport.js';
+
+/**
+ * Where a CSS import the tool can't resolve sits, 1-based, and its specifier.
+ */
+export type UnresolvedImportSite = {
+  importPath: string;
+  line: number;
+  column: number;
+};
 
 /**
  * A source file that imports a CSS module: by name (`import s from '...'`,
  * or `import { s } from` a barrel that re-exports the module), with a
  * dynamic `import('...')` whose result the tool can't follow, or by
  * re-exporting it (`export { default as s } from '...'`) when the files that
- * import the re-export can't be followed.
+ * import the re-export can't be followed. A file whose import the tool can't
+ * resolve may import any module with that file name (`unresolvedImport`).
  */
 export type CssModuleImporter =
   | { file: string; importName: string }
   | { file: string; dynamicImport: DynamicImportSite }
-  | { file: string; reExport: ReExportSite };
+  | { file: string; reExport: ReExportSite }
+  | { file: string; unresolvedImport: UnresolvedImportSite };
+
+type UnresolvedImporter = Extract<
+  CssModuleImporter,
+  { unresolvedImport: UnresolvedImportSite }
+>;
+
+// Where the specifier of a static import first appears in the file, 1-based.
+const specifierSite = (
+  content: string,
+  importPath: string
+): { line: number; column: number } => {
+  const index = Math.max(content.indexOf(importPath), 0);
+  const lineStart = content.lastIndexOf('\n', index - 1) + 1;
+  return {
+    line: content.slice(0, index).split('\n').length,
+    column: index - lineStart + 1,
+  };
+};
 
 /** Normalized CSS module path → the source files that import it. */
 export type CssImportIndex = Map<string, CssModuleImporter[]>;
@@ -39,6 +69,7 @@ export const buildCssImportIndex = async (
   });
   const index: CssImportIndex = new Map();
   const specifiersByFile = new Map<string, string[]>();
+  const unresolvedImports: UnresolvedImporter[] = [];
   let hasReExport = false;
 
   const projectRoot = process.cwd();
@@ -73,13 +104,30 @@ export const buildCssImportIndex = async (
               ? { file: sourceFile, reExport: cssImport.reExport }
               : { file: sourceFile, importName: cssImport.importName };
 
-        const candidates = resolveImportCandidates({
+        const { paths: candidates, unresolved } = resolveCssImport({
           importPath: cssImport.importPath,
           sourceDir,
           projectRoot,
           srcDir,
           isSrcDirProjectRoot,
         });
+
+        if (unresolved) {
+          const site =
+            'dynamicImport' in cssImport
+              ? cssImport.dynamicImport
+              : 'reExport' in cssImport
+                ? cssImport.reExport
+                : specifierSite(sourceContent, cssImport.importPath);
+          unresolvedImports.push({
+            file: sourceFile,
+            unresolvedImport: {
+              importPath: cssImport.importPath,
+              line: site.line,
+              column: site.column,
+            },
+          });
+        }
 
         for (const cssPath of candidates) {
           // Each name a module is re-exported under is followed separately.
@@ -115,5 +163,43 @@ export const buildCssImportIndex = async (
     });
   }
 
+  if (unresolvedImports.length > 0) {
+    await addUnresolvedImports(index, unresolvedImports, srcDir);
+  }
+
   return index;
+};
+
+/**
+ * An import the tool can't resolve (a bundler alias, a package it can't find)
+ * may load a CSS module under `srcDir` whose path ends like the import path
+ * (see `modulesMatchingImportPath`), so each such module gets the import as
+ * an importer, which ignores it (#125).
+ */
+const addUnresolvedImports = async (
+  index: CssImportIndex,
+  unresolvedImports: UnresolvedImporter[],
+  srcDir: string
+): Promise<void> => {
+  const cssFiles = await glob('**/*.module.{css,scss,sass}', {
+    cwd: srcDir,
+    nodir: true,
+  });
+  const modulePaths = cssFiles.map((cssFile) =>
+    path.normalize(path.resolve(srcDir, cssFile))
+  );
+
+  for (const importer of unresolvedImports) {
+    for (const modulePath of modulesMatchingImportPath(
+      importer.unresolvedImport.importPath,
+      modulePaths
+    )) {
+      const importers = index.get(modulePath);
+      if (importers) {
+        importers.push(importer);
+      } else {
+        index.set(modulePath, [importer]);
+      }
+    }
+  }
 };

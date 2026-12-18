@@ -120,7 +120,7 @@ Found 1 classes that CSS modules get from Sass partials but never use:
 
 Each finding points at the rule in the partial and names the module whose copy is unused. Delete a class that no module reads from the partial, or move it into the module that reads it.
 
-The tool skips rules that the load doesn't output: rules inside a `@mixin`, `@function` or `%placeholder`, and rules with nothing in them. It also skips rules inside `@if`, `@each`, `@for` or `@while`, and rules whose only output is inside one, because that output depends on values it doesn't evaluate. A class that the module or a partial uses with `@extend` (without `!optional`) or `composes` counts as used. With this flag, a module's own class that shares its name with a partial class is checked too. `--remove` doesn't delete these classes and lists them for manual review instead.
+The tool skips rules that the load doesn't output: rules inside a `@mixin`, `@function` or `%placeholder`, and rules with nothing in them. It also skips rules inside `@if`, `@each`, `@for` or `@while`, and rules whose only output is inside one, because that output depends on values it doesn't evaluate. A class that the module or a partial uses with `@extend` (without `!optional`) or `composes` counts as used, and so does a class that another module composes (see [Classes used with `composes`](#classes-used-with-composes)). With this flag, a module's own class that shares its name with a partial class is checked too. `--remove` doesn't delete these classes and lists them for manual review instead.
 
 #### Removing unused classes (`--remove`)
 
@@ -187,6 +187,10 @@ export const Component = () => (
 - `// check-unused-css-disable-next-line` - ignore next line in TS/TSX/JS/JSX
 - `{/* check-unused-css-disable-next-line */}` - ignore next line in JSX/TSX
 
+## Classes used with `composes`
+
+A class that another class composes counts as used, whether it's in the same module (`composes: base;`) or in another one (`composes: base from './base.module.css';`). A module that other modules compose from counts as imported, even when no source file imports it. `--remove` doesn't delete composed classes.
+
 ## TypeScript Path Aliases Support
 
 `check-unused-css` automatically supports TypeScript path aliases defined in your `tsconfig.json`.
@@ -233,6 +237,12 @@ import styles from '~/shared/theme.module.css';
 - Multiple path mappings (uses first match)
 - Config inheritance via `extends`
 - Project references (automatically resolves paths from referenced tsconfig files)
+
+### Imports by package name
+
+An import that starts with the name in the nearest `package.json` resolves to that package's own file: inside `@my-pkg`, `@my-pkg/src/Foo/Foo.module.css` is `src/Foo/Foo.module.css`. An import of a package in `node_modules` resolves there, and a workspace package linked into `node_modules` resolves to its own directory.
+
+If the tool can't resolve an import, for example an alias that only your bundler knows, it can't tell which module the import loads. It assumes the alias replaces the start of the path, so it ignores the CSS modules whose paths end in the longest part of the import path they share: `@ui/Card/styles.module.css` matches `src/components/Card/styles.module.css`, not every `styles.module.css`. Those modules get a warning (an error under `--no-dynamic`), and `--remove` doesn't touch them. An alias that also renames directories at the end of the path, or a package `exports` map, can point elsewhere, so add the alias to `paths` in `tsconfig.json` to have the import resolved.
 
 ## CI Integration
 

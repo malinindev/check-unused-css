@@ -1,0 +1,11 @@
+.shared {
+  color: red;
+}
+
+.trulyUnused {
+  color: blue;
+}
+
+.used {
+  color: green;
+}
