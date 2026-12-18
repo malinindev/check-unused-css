@@ -1,0 +1,11 @@
+.title {
+  composes: heading caps from "../shared/typography.module.scss";
+
+  &:hover {
+    color: red;
+  }
+}
+
+.hint {
+  composes: muted from '../shared/typography.module.scss';
+}

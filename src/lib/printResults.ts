@@ -96,8 +96,8 @@ export const printResults = (
   }
 
   if (ignoredModuleResults.length > 0) {
-    // Modules handed on whole (to a function, a prop, another variable) can't
-    // be analyzed; warn (naming the file) instead of reporting false positives.
+    // Modules handed on whole (to a function, a prop, another variable) or
+    // imported by a path the tool can't resolve can't be analyzed; warn (naming the file) instead of reporting false positives.
     // --no-dynamic makes it an error.
     const color = noDynamic ? COLORS.red : COLORS.yellow;
     const label = noDynamic ? 'Error' : 'Warning';
@@ -116,7 +116,9 @@ export const printResults = (
           ? '`import()` (dynamic import) loads the whole module'
           : 'reExport' in result
             ? `\`${result.reExport}\` (re-export) passes the whole module on`
-            : `\`${result.importName}\` (whole module) passed to a function or other code`;
+            : 'unresolvedImport' in result
+              ? `\`${result.unresolvedImport}\` can't be resolved and may import this module`
+              : `\`${result.importName}\` (whole module) passed to a function or other code`;
       console.log(
         `  ${COLORS.cyan}${result.sourceFile}:${result.line}:${result.column}${COLORS.reset} - ` +
           `${color}${reason}${COLORS.reset}`

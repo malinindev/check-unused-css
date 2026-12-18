@@ -32,6 +32,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result).toBeNull();
@@ -60,6 +61,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result?.status).toBe('notImported');
@@ -93,6 +95,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result?.status).toBe('withDynamicImports');
@@ -137,6 +140,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result).toBeNull();
@@ -175,6 +179,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result?.status).toBe('correct');
@@ -230,6 +235,7 @@ describe('getUnusedClassesFromCss', () => {
       cssFile: 'test.module.css',
       srcDir: '/test',
       cssImportIndex: new Map(),
+      cssComposesIndex: new Map(),
     });
 
     expect(result?.status).toBe('correct');

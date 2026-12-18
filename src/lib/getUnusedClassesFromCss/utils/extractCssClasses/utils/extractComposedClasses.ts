@@ -36,6 +36,43 @@ export const extractComposedClasses = (root: postcss.Root): string[] => {
   return Array.from(localComposedClasses);
 };
 
+/** `composes: a b from './other.module.css'`: the class names and the path. */
+export type ComposesFromModule = {
+  classNames: string[];
+  importPath: string;
+};
+
+const QUOTED_PATH_REGEX = /^(['"])(.+)\1$/;
+
+/**
+ * The `composes:` declarations that take classes from another module, with
+ * the quoted path they name. `composes: x from global` names no module, so it
+ * is skipped, like the same-file form.
+ */
+export const extractComposesFromModules = (
+  root: postcss.Root
+): ComposesFromModule[] => {
+  const composes: ComposesFromModule[] = [];
+
+  root.walkDecls('composes', (decl) => {
+    const tokens = splitTokens(decl.value);
+    const fromIndex = tokens.indexOf('from');
+    if (fromIndex <= 0) {
+      return;
+    }
+
+    const source = tokens.slice(fromIndex + 1).join(' ');
+    const importPath = QUOTED_PATH_REGEX.exec(source)?.[2];
+    if (!importPath) {
+      return;
+    }
+
+    composes.push({ classNames: tokens.slice(0, fromIndex), importPath });
+  });
+
+  return composes;
+};
+
 /**
  * Same as {@link extractComposedClasses} but takes raw CSS text, so callers
  * that only hold the file contents don't have to parse it themselves.

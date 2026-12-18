@@ -21,6 +21,7 @@ import {
 } from './utils/extractCssClasses/index.js';
 import { extractUsedClasses } from './utils/extractUsedClasses.js';
 import {
+  type CssComposesIndex,
   type CssImportIndex,
   findFilesImportingCssModule,
 } from './utils/findFilesImportingCssModule/index.js';
@@ -36,6 +37,7 @@ type GetUnusedClassesFromCssParams = {
   cssFile: string;
   srcDir: string;
   cssImportIndex: CssImportIndex;
+  cssComposesIndex: CssComposesIndex;
   /** Also report unread copies of classes from Sass partials (#117). */
   checkPartials?: boolean;
 };
@@ -44,6 +46,7 @@ export const getUnusedClassesFromCss = async ({
   cssFile,
   srcDir,
   cssImportIndex,
+  cssComposesIndex,
   checkPartials = false,
 }: GetUnusedClassesFromCssParams): Promise<UnusedClassResult | null> => {
   const cssContent = getContentOfFiles({ files: [cssFile], srcDir });
@@ -70,8 +73,11 @@ export const getUnusedClassesFromCss = async ({
   }
 
   // A class used only via `composes:` (never read in code) still counts as
-  // used — seed it so it isn't reported as unused.
+  // used — seed it so it isn't reported as unused. So does a class another
+  // module composes with `composes: x from './this.module.css'` (#125).
   const composedClasses = extractComposedClassesFromContent(cssContent);
+  const composedByOtherModules =
+    cssComposesIndex.get(path.normalize(cssFilePath)) ?? new Set<string>();
   // With `--check-partials`, so is a class that the module or a partial
   // `@extend`s (without `!optional`, the build fails without it), or that a
   // partial composes.
@@ -88,7 +94,7 @@ export const getUnusedClassesFromCss = async ({
     cssImportIndex
   );
 
-  if (importingFilesData.length === 0) {
+  if (importingFilesData.length === 0 && composedByOtherModules.size === 0) {
     return {
       file: cssFile,
       status: 'notImported',
@@ -105,6 +111,7 @@ export const getUnusedClassesFromCss = async ({
 
   const usedClasses = new Set<string>([
     ...composedClasses,
+    ...composedByOtherModules,
     ...sassUsedClasses,
     ...partialClasses,
   ]);
@@ -150,6 +157,20 @@ export const getUnusedClassesFromCss = async ({
         reExport: importingFileData.reExport.exportedName,
         line: importingFileData.reExport.line,
         column: importingFileData.reExport.column,
+      };
+    }
+
+    // An import the tool can't resolve may load this module, so its reads
+    // can't be told apart from those of another module with this file name
+    // (#125).
+    if ('unresolvedImport' in importingFileData) {
+      return {
+        file: cssFile,
+        status: 'ignoredPassedToFunction',
+        sourceFile: importingFileData.file,
+        unresolvedImport: importingFileData.unresolvedImport.importPath,
+        line: importingFileData.unresolvedImport.line,
+        column: importingFileData.unresolvedImport.column,
       };
     }
 

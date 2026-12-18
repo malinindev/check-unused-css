@@ -1,5 +1,11 @@
-import { describe, expect, test } from 'bun:test';
+import { afterEach, describe, expect, test } from 'bun:test';
+import fs from 'node:fs';
+import os from 'node:os';
+import path from 'node:path';
+import { fileURLToPath } from 'node:url';
 import { runCheckUnusedCss } from '../runCheckUnusedCss.js';
+
+const FIXTURES_DIR = path.dirname(fileURLToPath(import.meta.url));
 
 const run = (folder: string) =>
   runCheckUnusedCss(`src/__tests__/falsePositives/${folder}`);
@@ -54,5 +60,68 @@ describe('false positives — CSS Modules composes (issue #83)', () => {
     expect(result.exitCode).toBe(0);
     expect(result.stdout).toMatch(/No unused CSS classes found/);
     expect(result.stderr).not.toMatch(/non-existent/);
+  });
+});
+
+describe('false positives — composes from another module (#125)', () => {
+  const tmpDirs: string[] = [];
+
+  afterEach(() => {
+    while (tmpDirs.length > 0) {
+      const dir = tmpDirs.pop();
+      if (dir) fs.rmSync(dir, { recursive: true, force: true });
+    }
+  });
+
+  test('ComposesFromModule: a class composed from another module is used', () => {
+    const result = run('ComposesFromModule');
+
+    expect(result.stdout).not.toMatch(reportedLine('shared'));
+    expect(result.stdout).not.toMatch(reportedLine('used'));
+    expect(result.stdout).not.toMatch(reportedLine('btn'));
+    expect(result.stdout).toMatch(/base\.module\.css:5:1 - \.trulyUnused\n/);
+    expect(result.stderr).not.toMatch(/non-existent/);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('ComposesFromModuleOnly: a module only composed from is imported', () => {
+    const result = run('ComposesFromModuleOnly');
+
+    expect(result.stdout).not.toMatch(/not imported CSS modules/);
+    expect(result.stdout).not.toMatch(reportedLine('shared'));
+    expect(result.stdout).toMatch(/base\.module\.css:5:1 - \.orphan\n/);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('ComposesFromModuleSubdir: several names, double quotes, a parent directory', () => {
+    const result = run('ComposesFromModuleSubdir');
+
+    expect(result.stdout).not.toMatch(reportedLine('heading'));
+    expect(result.stdout).not.toMatch(reportedLine('caps'));
+    expect(result.stdout).not.toMatch(reportedLine('muted'));
+    expect(result.stdout).not.toMatch(/not imported CSS modules/);
+    expect(result.stdout).toMatch(
+      /typography\.module\.scss:13:1 - \.unusedText\n/
+    );
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('--remove keeps a class composed from another module', () => {
+    const tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'scuc-composes-'));
+    tmpDirs.push(tmp);
+    fs.cpSync(path.join(FIXTURES_DIR, 'ComposesFromModuleOnly'), tmp, {
+      recursive: true,
+    });
+
+    const result = runCheckUnusedCss({
+      targetPath: '.',
+      extraArgs: ['--remove', '--yes'],
+      cwd: tmp,
+    });
+
+    const after = fs.readFileSync(path.join(tmp, 'base.module.css'), 'utf-8');
+    expect(after).toContain('.shared {');
+    expect(after).not.toContain('.orphan');
+    expect(result.exitCode).toBe(0);
   });
 });

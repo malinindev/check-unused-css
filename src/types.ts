@@ -52,7 +52,8 @@ export type ModuleIgnoredResult = {
   status: 'ignoredPassedToFunction';
   /**
    * The importing source file that handed the whole module on, loaded it
-   * with `import()`, or re-exported it.
+   * with `import()`, re-exported it, or imported it by a path the tool can't
+   * resolve.
    */
   sourceFile: string;
   line: number;
@@ -73,6 +74,13 @@ export type ModuleIgnoredResult = {
        * follow (#114).
        */
       reExport: string;
+    }
+  | {
+      /**
+       * The specifier of an import the tool can't resolve, which may load
+       * this module: its path ends like the specifier (#125).
+       */
+      unresolvedImport: string;
     }
 );
 

@@ -75,7 +75,8 @@ export const getNonExistentClassesFromCss = async ({
 
     if (
       'dynamicImport' in importingFileData ||
-      'reExport' in importingFileData
+      'reExport' in importingFileData ||
+      'unresolvedImport' in importingFileData
     ) {
       return null;
     }

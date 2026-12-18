@@ -1,7 +1,7 @@
 import path from 'node:path';
 import { resolvePathAliases } from '../../../../../utils/resolveTsConfigPaths.js';
 
-type ResolveOptions = {
+export type ResolveOptions = {
   importPath: string;
   sourceDir: string;
   projectRoot: string;
