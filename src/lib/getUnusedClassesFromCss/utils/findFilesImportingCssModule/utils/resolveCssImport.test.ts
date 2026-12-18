@@ -52,6 +52,9 @@ describe('resolveCssImport', () => {
 
   test('a longer package name with the same prefix does not match', () => {
     const { root, srcDir } = makePackage('@scope/app');
+    // Where `@scope/app-extra/...` would land if the prefix matched.
+    fs.mkdirSync(path.join(root, 'extra/src'), { recursive: true });
+    fs.writeFileSync(path.join(root, 'extra/src/Foo.module.css'), '.a {}');
     expect(
       resolve('@scope/app-extra/src/Foo.module.css', root, srcDir).unresolved
     ).toBe(true);

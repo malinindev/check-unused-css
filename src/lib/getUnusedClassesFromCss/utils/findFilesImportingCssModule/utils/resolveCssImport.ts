@@ -51,6 +51,10 @@ const packageScopeOf = (dir: string): PackageScope | null => {
   return scope;
 };
 
+/** The directory of the package `dir` belongs to, or `''` outside one. */
+export const packageDirOf = (dir: string): string =>
+  packageScopeOf(dir)?.dir ?? '';
+
 // `<name>/rest` in a file of the package `<name>`: the package's own file
 // `rest`, as a workspace or a bundler resolves it.
 const resolveSelfReference = (
@@ -64,17 +68,31 @@ const resolveSelfReference = (
   return path.join(scope.dir, importPath.slice(scope.name.length + 1));
 };
 
-// `node_modules/<importPath>` in the nearest directory that has it, with
-// symlinks resolved: a workspace package links there to its own directory.
-const resolveFromNodeModules = (
+// `@scope/name` or `name`: the package a bare specifier names, and the rest.
+const splitPackageName = (
+  importPath: string
+): { name: string; rest: string } => {
+  const segments = importPath.split('/');
+  const count = importPath.startsWith('@') ? 2 : 1;
+  return {
+    name: segments.slice(0, count).join('/'),
+    rest: segments.slice(count).join('/'),
+  };
+};
+
+// The directory of the package a bare specifier names, in the nearest
+// `node_modules` that has it, with symlinks resolved: a workspace package
+// links there to its own directory.
+const findInstalledPackage = (
   importPath: string,
   sourceDir: string
-): string | null => {
+): { dir: string; rest: string } | null => {
+  const { name, rest } = splitPackageName(importPath);
   let dir = sourceDir;
   for (;;) {
-    const candidate = path.join(dir, 'node_modules', importPath);
-    if (isFile(candidate)) {
-      return fs.realpathSync(candidate);
+    const candidate = path.join(dir, 'node_modules', name);
+    if (fs.existsSync(candidate)) {
+      return { dir: fs.realpathSync(candidate), rest };
     }
     const parent = path.dirname(dir);
     if (parent === dir) {
@@ -84,12 +102,38 @@ const resolveFromNodeModules = (
   }
 };
 
+/**
+ * Where a bare specifier points as a package path: the importing package's
+ * own file (`<package name>/...`) and the file in the installed package. The
+ * paths may not exist; a caller tries its own extensions on them.
+ */
+export const resolvePackagePaths = (
+  importPath: string,
+  sourceDir: string
+): string[] => {
+  if (importPath.startsWith('.') || path.isAbsolute(importPath)) {
+    return [];
+  }
+  const paths: string[] = [];
+  const selfReference = resolveSelfReference(importPath, sourceDir);
+  if (selfReference) {
+    paths.push(path.normalize(selfReference));
+  }
+  const installed = findInstalledPackage(importPath, sourceDir);
+  if (installed) {
+    paths.push(path.normalize(path.join(installed.dir, installed.rest)));
+  }
+  return paths;
+};
+
 export type ResolvedCssImport = {
   /** Every normalized path the specifier may point to. */
   paths: string[];
   /**
-   * A non-relative specifier none of whose paths exists: a bundler alias or a
-   * package the tool can't find, so the module it imports is unknown.
+   * A non-relative specifier none of whose paths exists, and that names no
+   * package installed outside `srcDir`: a bundler alias, a package the tool
+   * can't find, or an `exports` path of the importing package, so the module
+   * it imports is unknown.
    */
   unresolved: boolean;
 };
@@ -114,19 +158,20 @@ export const resolveCssImport = (
     return { paths, unresolved: false };
   }
 
-  const found = [
-    resolveSelfReference(importPath, sourceDir),
-    resolveFromNodeModules(importPath, sourceDir),
-  ].filter(
-    (filePath): filePath is string => filePath !== null && isFile(filePath)
-  );
-
-  if (found.length === 0) {
-    return { paths, unresolved: true };
+  const packagePaths = resolvePackagePaths(importPath, sourceDir);
+  if (packagePaths.some(isFile)) {
+    return {
+      paths: [...new Set([...paths, ...packagePaths])],
+      unresolved: false,
+    };
   }
 
-  return {
-    paths: [...new Set([...paths, ...found.map((p) => path.normalize(p))])],
-    unresolved: false,
-  };
+  // An installed package outside `srcDir` loads none of the modules the tool
+  // checks, even when its file sits elsewhere (an `exports` map, `dist/`).
+  const installed = findInstalledPackage(importPath, sourceDir);
+  const srcRoot = path.resolve(options.srcDir) + path.sep;
+  const isOutsidePackage =
+    installed !== null && !(installed.dir + path.sep).startsWith(srcRoot);
+
+  return { paths, unresolved: !isOutsidePackage };
 };

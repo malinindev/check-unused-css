@@ -1,11 +1,13 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { glob } from 'glob';
+import { CSS_MODULE_GLOB } from '../../../../consts.js';
 import {
   type DynamicImportSite,
   extractCssImports,
   type ReExportSite,
 } from './utils/extractCssImports.js';
+import { contentToAst } from '../findUnusedClasses/utils/contentToAst.js';
 import { extractModuleSpecifiers, followReExports } from './followReExports.js';
 import { modulesMatchingImportPath } from './utils/modulesMatchingImportPath.js';
 import { resolveCssImport } from './utils/resolveCssImport.js';
@@ -25,7 +27,8 @@ export type UnresolvedImportSite = {
  * dynamic `import('...')` whose result the tool can't follow, or by
  * re-exporting it (`export { default as s } from '...'`) when the files that
  * import the re-export can't be followed. A file whose import the tool can't
- * resolve may import any module with that file name (`unresolvedImport`).
+ * resolve may import a module whose path ends like the import path
+ * (`unresolvedImport`, see `modulesMatchingImportPath`).
  */
 export type CssModuleImporter =
   | { file: string; importName: string }
@@ -37,6 +40,34 @@ type UnresolvedImporter = Extract<
   CssModuleImporter,
   { unresolvedImport: UnresolvedImportSite }
 >;
+
+type Site = { line: number; column: number };
+
+// Where each `import … from '<specifier>'` of the file starts, 1-based, from
+// the syntax tree; `null` when the file does not parse.
+const importDeclarationSites = (
+  content: string,
+  filePath: string
+): Map<string, Site> | null => {
+  let ast: ReturnType<typeof contentToAst>;
+  try {
+    ast = contentToAst(content, filePath);
+  } catch {
+    return null;
+  }
+  const sites = new Map<string, Site>();
+  for (const statement of ast.body) {
+    if (
+      statement.type === 'ImportDeclaration' &&
+      statement.importKind !== 'type' &&
+      !sites.has(statement.source.value)
+    ) {
+      const { line, column } = statement.loc.start;
+      sites.set(statement.source.value, { line, column: column + 1 });
+    }
+  }
+  return sites;
+};
 
 // Where the specifier of a static import first appears in the file, 1-based.
 const specifierSite = (
@@ -88,6 +119,9 @@ export const buildCssImportIndex = async (
       // of it is listed besides, once per kind, so the module is still ignored
       // when the same file imports it statically too.
       const indexedKeys = new Set<string>();
+      // Parsed only for an unresolved static import: the import regex also
+      // matches text in comments and strings, which imports nothing.
+      let declarationSites: Map<string, Site> | null | undefined;
 
       for (const cssImport of extractCssImports(sourceContent, sourcePath)) {
         hasReExport ||= 'reExport' in cssImport;
@@ -112,13 +146,26 @@ export const buildCssImportIndex = async (
           isSrcDirProjectRoot,
         });
 
+        let site: Site | undefined;
         if (unresolved) {
-          const site =
-            'dynamicImport' in cssImport
-              ? cssImport.dynamicImport
-              : 'reExport' in cssImport
-                ? cssImport.reExport
-                : specifierSite(sourceContent, cssImport.importPath);
+          if ('dynamicImport' in cssImport) {
+            site = cssImport.dynamicImport;
+          } else if ('reExport' in cssImport) {
+            site = cssImport.reExport;
+          } else {
+            if (declarationSites === undefined) {
+              declarationSites = importDeclarationSites(
+                sourceContent,
+                sourcePath
+              );
+            }
+            site =
+              declarationSites === null
+                ? specifierSite(sourceContent, cssImport.importPath)
+                : declarationSites.get(cssImport.importPath);
+          }
+        }
+        if (site) {
           unresolvedImports.push({
             file: sourceFile,
             unresolvedImport: {
@@ -181,7 +228,7 @@ const addUnresolvedImports = async (
   unresolvedImports: UnresolvedImporter[],
   srcDir: string
 ): Promise<void> => {
-  const cssFiles = await glob('**/*.module.{css,scss,sass}', {
+  const cssFiles = await glob(CSS_MODULE_GLOB, {
     cwd: srcDir,
     nodir: true,
   });

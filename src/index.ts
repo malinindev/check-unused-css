@@ -3,7 +3,7 @@
 import fs from 'node:fs';
 import path from 'node:path';
 import { type GlobOptionsWithFileTypesFalse, glob } from 'glob';
-import { COLORS, EXIT_CODES } from './consts.js';
+import { COLORS, CSS_MODULE_GLOB, EXIT_CODES } from './consts.js';
 import {
   applyChangePlan,
   buildChangePlan,
@@ -73,7 +73,7 @@ const runAnalysis = async (): Promise<AnalysisContext> => {
   }
 
   const searchPattern = path
-    .join(targetPath || DEFAULT_TARGET_PATH, '**/*.module.{css,scss,sass}')
+    .join(targetPath || DEFAULT_TARGET_PATH, CSS_MODULE_GLOB)
     .replace(/\\/g, '/');
   const cssFiles = await glob(searchPattern, globOptions);
 

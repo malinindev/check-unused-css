@@ -96,8 +96,8 @@ export const printResults = (
   }
 
   if (ignoredModuleResults.length > 0) {
-    // Modules handed on whole (to a function, a prop, another variable) can't
-    // be analyzed; warn (naming the file) instead of reporting false positives.
+    // Modules handed on whole (to a function, a prop, another variable) or
+    // imported by a path the tool can't resolve can't be analyzed; warn (naming the file) instead of reporting false positives.
     // --no-dynamic makes it an error.
     const color = noDynamic ? COLORS.red : COLORS.yellow;
     const label = noDynamic ? 'Error' : 'Warning';

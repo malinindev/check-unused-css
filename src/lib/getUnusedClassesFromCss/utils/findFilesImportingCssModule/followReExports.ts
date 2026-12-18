@@ -9,6 +9,7 @@ import type {
   CssModuleImporter,
 } from './buildCssImportIndex.js';
 import { nameOf, staticSpecifier } from './utils/extractCssImports.js';
+import { packageDirOf, resolvePackagePaths } from './utils/resolveCssImport.js';
 import { resolveImportCandidates } from './utils/resolveImportCandidates.js';
 
 export type ResolveContext = {
@@ -62,19 +63,23 @@ const fileCandidates = (resolved: string): string[] => {
   ].map((candidate) => path.normalize(candidate));
 };
 
+// A bare specifier may also name a file of the importing package by its
+// package name, or of a package linked into `node_modules` (#125).
 const resolveSpecifier = (
   specifier: string,
   fromFile: string,
   context: ResolveContext
-): string[] =>
-  resolveImportCandidates({
+): string[] => [
+  ...resolveImportCandidates({
     // `.` and `..` name a directory relative to the file, like `./`.
     importPath: /^\.{1,2}$/.test(specifier) ? `${specifier}/` : specifier,
     sourceDir: path.dirname(fromFile),
     projectRoot: context.projectRoot,
     srcDir: context.srcDir,
     isSrcDirProjectRoot: context.isSrcDirProjectRoot,
-  });
+  }),
+  ...resolvePackagePaths(specifier, path.dirname(fromFile)),
+];
 
 const resolvesTo = (
   specifier: string,
@@ -247,13 +252,15 @@ const collectReferrers = (
   context: ResolveContext
 ): Map<string, string[]> => {
   const referrers = new Map<string, string[]>();
-  // A specifier that is not relative resolves the same from every file.
+  // A specifier that is not relative resolves the same from every file of a
+  // package (its own name points into the package).
   const barrelsOfBareSpecifier = new Map<string, string[]>();
   const barrelsOf = (specifier: string, filePath: string): string[] => {
     const isRelative = /^\.{1,2}(?:\/|$)/.test(specifier);
+    const cacheKey = `${packageDirOf(path.dirname(filePath))}\0${specifier}`;
     const cached = isRelative
       ? undefined
-      : barrelsOfBareSpecifier.get(specifier);
+      : barrelsOfBareSpecifier.get(cacheKey);
     if (cached) {
       return cached;
     }
@@ -261,7 +268,7 @@ const collectReferrers = (
       .flatMap(fileCandidates)
       .filter((candidate) => barrelPaths.has(candidate));
     if (!isRelative) {
-      barrelsOfBareSpecifier.set(specifier, barrels);
+      barrelsOfBareSpecifier.set(cacheKey, barrels);
     }
     return barrels;
   };

@@ -2,6 +2,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import { glob } from 'glob';
 import postcssScss from 'postcss-scss';
+import { CSS_MODULE_GLOB } from '../../../../consts.js';
 import { extractComposesFromModules } from '../extractCssClasses/utils/extractComposedClasses.js';
 import { modulesMatchingImportPath } from './utils/modulesMatchingImportPath.js';
 import { resolveCssImport } from './utils/resolveCssImport.js';
@@ -32,7 +33,7 @@ const addComposed = (
 export const buildCssComposesIndex = async (
   srcDir: string
 ): Promise<CssComposesIndex> => {
-  const cssFiles = await glob('**/*.module.{css,scss,sass}', {
+  const cssFiles = await glob(CSS_MODULE_GLOB, {
     cwd: srcDir,
     nodir: true,
   });
@@ -47,7 +48,13 @@ export const buildCssComposesIndex = async (
     const cssPath = path.join(srcDir, cssFile);
 
     try {
-      const root = postcssScss.parse(fs.readFileSync(cssPath, 'utf-8'));
+      const content = fs.readFileSync(cssPath, 'utf-8');
+      // Most modules compose nothing: skip parsing them (a module this run
+      // excludes or can't parse warns only when it may compose).
+      if (!content.includes('composes')) {
+        continue;
+      }
+      const root = postcssScss.parse(content);
 
       for (const { classNames, importPath } of extractComposesFromModules(
         root

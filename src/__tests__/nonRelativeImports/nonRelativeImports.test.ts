@@ -88,7 +88,7 @@ describe('CSS modules imported by a non-relative path (#125)', () => {
 
     expect(result.stderr).toMatch(/Warning: 1 CSS module\(s\) ignored/);
     expect(result.stdout).toMatch(
-      /Bar\/Bar\.jsx:1:\d+ - .*@bundler-alias\/Foo\/Foo\.module\.css/
+      /Bar\/Bar\.jsx:1:1 - .*@bundler-alias\/Foo\/Foo\.module\.css/
     );
     expect(result.stdout).toMatch(/module: Foo\/Foo\.module\.css/);
     expect(result.stdout).not.toMatch(reportedLine('icon'));
@@ -148,6 +148,84 @@ describe('CSS modules imported by a non-relative path (#125)', () => {
 
     expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
     expect(result.stdout).toMatch(/Card\.module\.css:3:1 - \.unused\n/);
+    expect(result.exitCode).toBe(1);
+  });
+  test('a barrel imported by the package name is followed', () => {
+    const dir = tmpDir();
+    write(dir, 'package.json', '{ "name": "@my/app", "private": true }');
+    write(dir, 'src/Foo/Foo.module.css', '.a {}\n\n.b {}\n');
+    write(
+      dir,
+      'src/Foo/index.js',
+      "export { default as fooStyles } from './Foo.module.css';\n"
+    );
+    write(
+      dir,
+      'src/Bar/Bar.jsx',
+      "import { fooStyles } from '@my/app/src/Foo';\n\nexport const Bar = () => <i className={fooStyles.b} />;\n"
+    );
+    write(
+      dir,
+      'src/Baz/Baz.jsx',
+      "import { fooStyles } from '../Foo';\n\nexport const Baz = () => <i className={fooStyles.a} />;\n"
+    );
+
+    const result = runCheckUnusedCss({
+      targetPath: 'src',
+      noDynamic: true,
+      cwd: dir,
+    });
+
+    expect(result.stdout).not.toMatch(reportedLine('b'));
+    expect(result.stdout).not.toMatch(reportedLine('a'));
+    expect(result.exitCode).toBe(0);
+  });
+
+  test('an installed package whose file sits elsewhere does not affect a local module', () => {
+    const dir = tmpDir();
+    write(dir, 'package.json', '{ "name": "app", "private": true }');
+    write(
+      dir,
+      'node_modules/some-lib/package.json',
+      '{ "name": "some-lib", "exports": { "./*": "./dist/*" } }'
+    );
+    write(dir, 'node_modules/some-lib/dist/Card.module.css', '.title {}\n');
+    write(dir, 'src/Card/Card.module.css', '.title {}\n\n.unused {}\n');
+    write(
+      dir,
+      'src/Card/App.jsx',
+      "import lib from 'some-lib/Card.module.css';\nimport card from './Card.module.css';\n\nexport const App = () => <h1 className={[lib.title, card.title].join(' ')} />;\n"
+    );
+
+    const result = runCheckUnusedCss({
+      targetPath: 'src',
+      noDynamic: true,
+      cwd: dir,
+    });
+
+    expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
+    expect(result.stdout).toMatch(/Card\.module\.css:3:1 - \.unused\n/);
+    expect(result.exitCode).toBe(1);
+  });
+
+  test('an unresolved import in a comment is not an import', () => {
+    const dir = tmpDir();
+    write(dir, 'package.json', '{ "name": "app", "private": true }');
+    write(dir, 'src/Foo/Foo.module.css', '.root {}\n\n.unused {}\n');
+    write(
+      dir,
+      'src/Foo/Foo.jsx',
+      "// import old from '@alias/Foo/Foo.module.css';\nimport styles from './Foo.module.css';\n\nexport const Foo = () => <i className={styles.root} />;\n"
+    );
+
+    const result = runCheckUnusedCss({
+      targetPath: 'src',
+      noDynamic: true,
+      cwd: dir,
+    });
+
+    expect(result.stderr).not.toMatch(/CSS module\(s\) ignored/);
+    expect(result.stdout).toMatch(/Foo\.module\.css:3:1 - \.unused\n/);
     expect(result.exitCode).toBe(1);
   });
 });

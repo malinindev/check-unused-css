@@ -6,6 +6,9 @@ export const COLORS = {
   reset: '\x1b[0m',
 } as const;
 
+/** The CSS modules the tool checks, relative to the directory it scans. */
+export const CSS_MODULE_GLOB = '**/*.module.{css,scss,sass}';
+
 export const EXIT_CODES = {
   OK: 0,
   REPORT_ISSUES: 1,
